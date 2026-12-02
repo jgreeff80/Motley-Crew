@@ -147,7 +147,7 @@ window.MCDemo = (() => {
       storage: { from: () => ({
         upload: () => { toast('Demo: photos aren’t uploaded'); return Promise.resolve({ data: {}, error: null }); },
         createSignedUrls: () => Promise.resolve({ data: [], error: null }), remove: () => Promise.resolve({ data: [], error: null }),
-        download: () => Promise.resolve({ data: new Blob([JSON.stringify({ points: TRACK.map(([lat, lng], i) => ({ lat, lng, acc: 8, alt: [20,40,90,150,120,60,30,80,140,110,50,20,10,60,130,200,260,210,150,120][i] })) })]), error: null }) }) },
+        download: () => Promise.resolve({ data: new Blob([JSON.stringify({ points: TRACK.map(([lat, lng], i) => ({ lat, lng, acc: 8, alt: [20,40,90,150,120,60,30,80,140,110,50,20,10,60,130,200,260,210,150,120][i], spd: [30,55,80,95,70,60,85,110,125,100,75,50,40,65,90,115,130,105,70,35][i] })) })]), error: null }) }) },
       functions: { invoke: (n, o) => Promise.resolve({ data: { url: o?.body?.url }, error: null }) }
     };
   }
