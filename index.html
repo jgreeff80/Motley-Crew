@@ -101,6 +101,20 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 @media (prefers-reduced-motion:no-preference){.rec-dot{animation:pulse 1.2s infinite}}
 @keyframes pulse{50%{opacity:.25}}
 .rec-dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--red2);margin-right:6px}
+/* live drive map */
+.pill.live{background:#c0161f;color:#fff;animation:lvp 1.6s ease-in-out infinite}
+@keyframes lvp{50%{opacity:.55}}
+.livebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 6px;padding:10px 12px;border:1px solid var(--red);border-radius:12px;background:rgba(191,30,46,.12)}
+#lmap{height:min(62vh,560px);border-radius:14px;border:1px solid var(--line);margin:10px 0}
+.lm{display:flex;align-items:center;gap:6px;white-space:nowrap;width:max-content;transform:translate(-9px,-9px)}
+.lm .nm{flex:none}
+.lm .dot{width:18px;height:18px;border-radius:50%;background:var(--red2);border:3px solid #fff;box-shadow:0 0 0 2px #000,0 2px 8px rgba(0,0,0,.6);flex:none}
+.lm.me .dot{background:#fff;border-color:var(--red2)}
+.lm .nm{font:700 13px Archivo,sans-serif;color:#fff;background:rgba(0,0,0,.78);padding:2px 8px;border-radius:999px;border:1px solid #333}
+.lm.stale .dot{background:#777;border-color:#bbb}.lm.stale .nm{color:#bbb}
+.lrow{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.lrow .d{width:12px;height:12px;border-radius:50%;background:var(--red2);flex:none}.lrow.stale .d{background:#777}
+#livepill{position:fixed;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:7;min-height:40px;padding:8px 14px;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.6)}
 /* first open in a browser: how to put the club on the home screen */
 .a2hs{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.66);display:flex;align-items:flex-end;justify-content:center}
 .a2hs .sheet{width:min(100%,520px);background:#121212;border-top:3px solid var(--red);border-radius:18px 18px 0 0;
@@ -238,7 +252,7 @@ const ICON = {
 const LABEL = { passes:'Passes', drives:'Group drives', record:'My drives', garage:'Garage', crew:'Crew' };
 function tabs(){
   const list = ['passes','drives','record','garage'].concat(isAdmin() ? ['crew'] : []);
-  let cur = location.hash.slice(1) || 'passes'; if (cur.startsWith('drive-')) cur = 'drives'; if (cur.startsWith('mydrive-')) cur = 'record'; if (cur === 'suggest') cur = 'passes';
+  let cur = location.hash.slice(1) || 'passes'; if (cur.startsWith('drive-')) cur = 'drives'; if (cur.startsWith('mydrive-')) cur = 'record'; if (cur.startsWith('live-')) cur = 'drives'; if (cur === 'suggest') cur = 'passes';
   $tabs.style.setProperty('--n', list.length);
   $tabs.innerHTML = list.map(k => `<a href="#${k}" class="${k===cur?'cur':''}" style="position:relative">${ICON[k]}${LABEL[k]}${k === 'crew' && S.waiting ? `<span class="badge" aria-label="${S.waiting} waiting">${S.waiting}</span>` : ''}</a>`).join('');
   $tabs.classList.remove('hidden');
@@ -618,7 +632,7 @@ async function drivesView(focus){
           : `<p class="mute">Awards coming soon.</p>`) + (admin ? `<button class="sm ghost" data-aw="${esc(g.id)}" style="margin-top:8px">${g.group_drive_awards.length ? 'Edit awards' : 'Announce awards'}</button>` : '')
       : `<p class="mute" style="margin-top:10px">Up for grabs: ${awardsFor(g).map(a => esc(a.t)).join(' · ')}. Announced here after the drive. No times or speeds are shown.</p>`;
     return `<div class="card" id="drive-${esc(g.id)}"><div class="row"><span class="pill ${past?'':'red'}">${past?'Done':'Coming up'}</span><span class="mute">${fmtDate(g.starts_at)}</span></div>
-      <h2 style="margin:10px 0 4px">${esc(g.title)} ${typePill(g)}</h2>${trailBlock(g)}
+      <h2 style="margin:10px 0 4px">${esc(g.title)} ${typePill(g)}</h2>${liveBlock(g, past)}${trailBlock(g)}
       ${g.meet_point ? `<p><b>Meet:</b> ${esc(g.meet_point)}</p>` : ''}${passes.length ? `<p><b>Passes:</b> ${esc(passes.join(', '))}</p>` : ''}
       ${g.description ? `<p class="mute" style="white-space:pre-line">${esc(g.description)}</p>` : ''}
       ${g.route_url ? `<p><a class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="${esc(g.route_url)}">Open route in Google Maps</a></p>` : ''}
@@ -648,6 +662,14 @@ async function drivesView(focus){
   document.querySelectorAll('[data-rc]').forEach(sel => sel.onchange = () => rsvp(sel.dataset.rc, sel.dataset.st, sel.value));
   document.querySelectorAll('[data-aw]').forEach(b => b.onclick = () => awardsForm(list.find(g => g.id === b.dataset.aw)));
   document.querySelectorAll('[data-again]').forEach(b => b.onclick = () => planDrive(b.dataset.again));
+  document.querySelectorAll('[data-live]').forEach(b => b.onclick = () => { location.hash = 'live-' + b.dataset.live; });
+  document.querySelectorAll('[data-startlive]').forEach(b => b.onclick = async () => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to go live'; b.classList.remove('ghost'); return; }
+    b.disabled = true; b.textContent = 'Going live…';
+    const { error } = await sb.rpc('live_start', { p_drive: b.dataset.startlive });
+    if (error) { b.disabled = false; b.textContent = 'Start live drive'; return b.insertAdjacentHTML('afterend', `<p class="err">${esc(error.message)}</p>`); }
+    liveShareStart(b.dataset.startlive); location.hash = 'live-' + b.dataset.startlive;
+  });
   if (focus) document.getElementById('drive-' + focus)?.scrollIntoView({ block: 'start' });
 }
 
@@ -1322,11 +1344,126 @@ async function crewView(){
 
 /* ---------- routing ---------- */
 const VIEWS = { suggest: suggestView, passes: passesView, drives: drivesView, record: recordView, garage: garageView, crew: crewView };
+/* ---------- live drive: the crew on one map ---------- */
+const isLive = g => !!g.live_started_at && !g.live_ended_at && Date.now() - new Date(g.live_started_at) < 14 * 36e5;
+function liveBlock(g, past){
+  if (isLive(g)) return `<div class="livebar"><span class="pill live">● LIVE</span><span class="mute" style="flex:1">The crew is on the map${LIVE.id === g.id ? ', you’re sharing' : ''}.</span><button class="sm" data-live="${esc(g.id)}">Open live map</button></div>`;
+  if (past || !isAdmin()) return '';
+  return `<p style="margin:8px 0"><button class="sm ghost" data-startlive="${esc(g.id)}">Start live drive</button> <span class="mute">Puts the crew on one map.</span></p>`;
+}
+const LIVE = { id: null, watch: null, last: null, sentAt: 0, wake: null, timer: null };
+const ago = s => s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago';
+async function wakeOn(){ if (!LIVE.id || document.visibilityState !== 'visible') return; try { if (!LIVE.wake || LIVE.wake.released) LIVE.wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+function livePill(){
+  let el = document.getElementById('livepill');
+  const show = LIVE.id && S.me && location.hash !== '#live-' + LIVE.id;
+  if (!show) return el?.remove();
+  if (!el) { el = document.createElement('button'); el.id = 'livepill'; el.className = 'live'; document.body.appendChild(el); el.onclick = () => { location.hash = 'live-' + LIVE.id; }; }
+  el.innerHTML = '● LIVE · back to the map';
+}
+async function liveSend(force){
+  if (!LIVE.id || !LIVE.last) return;
+  if (!force && Date.now() - LIVE.sentAt < 4000) return;
+  LIVE.sentAt = Date.now();
+  const c = LIVE.last.coords;
+  const { data, error } = await sb.rpc('live_ping', { p_drive: LIVE.id, p_lat: c.latitude, p_lng: c.longitude,
+    p_speed: c.speed != null && c.speed >= 0 ? c.speed * 3.6 : null, p_heading: c.heading ?? null, p_acc: c.accuracy ?? null });
+  if (!error && data === false) liveShareStop(false, 'The live drive has ended.');
+}
+function liveShareStart(id){
+  if (LIVE.id === id && LIVE.watch != null) return;
+  if (LIVE.id) liveShareStop(false);
+  if (!navigator.geolocation) return;
+  LIVE.id = id; try { localStorage.setItem('mc_live', id); } catch (e) {}
+  LIVE.watch = navigator.geolocation.watchPosition(p => { LIVE.last = p; LIVE.err = null; liveSend(); },
+    e => { LIVE.err = e.code === 1 ? 'Location is switched off for this app. Allow it in your phone’s settings to show on the map.' : 'Looking for GPS…'; document.getElementById('lerr') && (document.getElementById('lerr').textContent = LIVE.err); },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
+  LIVE.timer = setInterval(() => liveSend(true), 15000);   /* still there, even when parked */
+  wakeOn(); livePill();
+}
+function liveShareStop(leave, why){
+  const id = LIVE.id; if (!id) return;
+  if (LIVE.watch != null) navigator.geolocation.clearWatch(LIVE.watch);
+  clearInterval(LIVE.timer); try { LIVE.wake?.release(); } catch (e) {}
+  Object.assign(LIVE, { id: null, watch: null, last: null, timer: null, wake: null });
+  try { localStorage.removeItem('mc_live'); } catch (e) {}
+  if (leave) sb.rpc('live_leave', { p_drive: id });
+  livePill();
+  if (why && location.hash === '#live-' + id) document.getElementById('lstat') && (document.getElementById('lstat').textContent = why);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && LIVE.id) { wakeOn(); liveSend(true); } });
+async function liveResume(){   /* back in the app after it was closed: carry on sharing if the drive is still live */
+  let id = null; try { id = localStorage.getItem('mc_live'); } catch (e) {}
+  if (!id || LIVE.id) return;
+  const { data, error } = await sb.rpc('live_positions', { p_drive: id });
+  if (!error && data?.live) liveShareStart(id); else try { localStorage.removeItem('mc_live'); } catch (e) {}
+}
+async function liveView(id){
+  const adm = isAdmin();
+  const { data: g } = await sb.from('group_drives').select('id,title,club_id,meet_lat,meet_lng,live_started_at,live_ended_at').eq('id', id).maybeSingle();
+  $app.innerHTML = head() + `<div class="wrap"><p><a href="#drive-${esc(id)}">← ${esc(g?.title || 'Group drive')}</a></p>
+    <div class="row"><span class="pill live" id="lpill">● LIVE</span><b class="sp" id="lstat" style="text-align:right;font-weight:600"></b></div>
+    <div id="lmap"></div>
+    <p class="mute" id="lerr" style="margin:0 0 8px"></p>
+    <div class="row" style="flex-wrap:wrap"><button id="lshare" style="flex:1"></button><button class="ghost" id="lfit">Show everyone</button></div>
+    <p class="mute" style="margin:10px 0 0">Keep this app open on your screen while you drive (your screen stays on). If you switch away, your dot waits where you were and comes back when you return. ${adm ? 'Only you and the club admins see speeds.' : 'The crew sees positions only, no speeds.'}</p>
+    <h2>The crew</h2><div id="llist"><p class="empty">Waiting for the crew…</p></div>
+    ${adm ? '<p style="margin-top:22px"><button class="ghost" id="lend" style="width:100%">End live drive</button></p>' : ''}</div>`;
+  bindSignout(); livePill();
+  const map = darkMap('lmap'); map.setView(g?.meet_lat ? [g.meet_lat, g.meet_lng] : [-33.93, 18.42], 11);
+  const marks = {}; let fitted = false, ended = false;
+  const shareBtn = document.getElementById('lshare');
+  const syncBtn = () => { shareBtn.textContent = LIVE.id === id ? 'Stop sharing' : 'Join live: show me on the map'; shareBtn.className = LIVE.id === id ? 'ghost' : ''; shareBtn.style.flex = 1; };
+  shareBtn.onclick = () => { if (LIVE.id === id) liveShareStop(true); else liveShareStart(id); syncBtn(); poll(); };
+  if (!LIVE.id && g && isLive(g)) liveShareStart(id);   /* opening the live map shows you on it */
+  syncBtn();
+  document.getElementById('lfit').onclick = () => { const b = Object.values(marks).map(m => m.getLatLng()); if (b.length) map.fitBounds(L.latLngBounds(b).pad(0.25), { maxZoom: 15 }); };
+  const end = document.getElementById('lend');
+  if (end) end.onclick = async () => {
+    if (!end.dataset.sure) { end.dataset.sure = 1; end.textContent = 'Tap again to end it for everyone'; end.classList.remove('ghost'); return; }
+    end.disabled = true; await sb.rpc('live_end', { p_drive: id }); liveShareStop(false); location.hash = 'drive-' + id;
+  };
+  async function poll(){
+    if (location.hash !== '#live-' + id || ended) return;
+    const { data, error } = await sb.rpc('live_positions', { p_drive: id });
+    if (location.hash !== '#live-' + id) return;
+    if (error) { document.getElementById('lstat').textContent = 'No signal, trying again…'; return; }
+    if (!data.live) {
+      ended = true; liveShareStop(false);
+      document.getElementById('lpill').className = 'pill'; document.getElementById('lpill').textContent = 'Ended';
+      document.getElementById('lstat').textContent = 'This live drive has ended.'; shareBtn.classList.add('hidden'); return;
+    }
+    const now = new Date(data.now).getTime(), rs = data.riders || [], seen = new Set();
+    let liveN = 0;
+    rs.forEach(r => {
+      const age = Math.max(0, (now - new Date(r.at).getTime()) / 1000), stale = age > 45; if (!stale) liveN++;
+      seen.add(r.user_id);
+      const label = `${esc(r.is_me ? 'You' : r.name)}${adm && r.speed_kmh != null && !stale ? ` · ${Math.round(r.speed_kmh)} km/h` : ''}${stale ? ` · ${ago(age)}` : ''}`;
+      const icon = L.divIcon({ className: '', html: `<div class="lm ${r.is_me ? 'me' : ''} ${stale ? 'stale' : ''}"><span class="dot"></span><span class="nm">${label}</span></div>`, iconSize: [0, 0] });
+      if (marks[r.user_id]) { marks[r.user_id].setLatLng([r.lat, r.lng]).setIcon(icon); }
+      else marks[r.user_id] = L.marker([r.lat, r.lng], { icon, zIndexOffset: r.is_me ? 1000 : 0 }).addTo(map);
+    });
+    Object.keys(marks).forEach(k => { if (!seen.has(k)) { map.removeLayer(marks[k]); delete marks[k]; } });
+    if (!fitted && rs.length) { fitted = true; document.getElementById('lfit').click(); }
+    document.getElementById('lstat').textContent = `${liveN} of ${rs.length} on the map now`;
+    document.getElementById('lerr').textContent = LIVE.id === id && LIVE.err ? LIVE.err : '';
+    document.getElementById('llist').innerHTML = rs.length ? rs.map(r => {
+      const age = Math.max(0, (now - new Date(r.at).getTime()) / 1000), stale = age > 45;
+      return `<div class="lrow ${stale ? 'stale' : ''}" data-u="${esc(r.user_id)}" style="cursor:pointer"><span class="d"></span><div style="flex:1"><b>${esc(r.is_me ? r.name + ' (you)' : r.name)}</b><div class="mute">${esc(r.car || '')}</div></div>
+        <div style="text-align:right">${adm && r.speed_kmh != null && !stale ? `<b>${Math.round(r.speed_kmh)} km/h</b><br>` : ''}<span class="mute">${stale ? 'last seen ' + ago(age) : 'live'}</span></div></div>`; }).join('')
+      : '<p class="empty">Nobody is sharing yet. Tap “Join live” and ask the crew to open this drive.</p>';
+    document.querySelectorAll('#llist [data-u]').forEach(el => el.onclick = () => { const m = marks[el.dataset.u]; if (m) { map.setView(m.getLatLng(), 15); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
+  }
+  poll(); const t = setInterval(() => { if (location.hash !== '#live-' + id) return clearInterval(t); poll(); }, 4000);
+}
+
 function route(){
+  setTimeout(livePill, 0);
   if (!S.me || !(S.role === 'member' || isAdmin())) return;
   let k = location.hash.slice(1);
   if (k.startsWith('drive-')) { tabs(); window.scrollTo(0, 0); return drivesView(k.slice(6)); }
   if (k.startsWith('mydrive-')) { tabs(); window.scrollTo(0, 0); return myDriveView(k.slice(8)); }
+  if (k.startsWith('live-')) { tabs(); window.scrollTo(0, 0); return liveView(k.slice(5)); }
   if (!VIEWS[k] || (k==='crew' && !isAdmin())) k = 'passes';
   tabs(); VIEWS[k](); window.scrollTo(0, 0);
 }
@@ -1394,7 +1531,7 @@ async function boot(){
   if (!me || !(S.role === 'member' || isAdmin())) return pendingView();
   await loadCars();
   if (!S.cars.length && !location.hash) location.hash = 'garage';
-  route();
+  route(); liveResume();
   if (DEMO && !S.tour) { S.tour = 1; MCDemo.tour(S.club); }
   if (isAdmin() && !S.waitT) { countWaiting(); S.waitT = setInterval(countWaiting, 60000); }
 }

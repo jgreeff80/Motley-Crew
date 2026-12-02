@@ -57,7 +57,7 @@ window.MCDemo = (() => {
         route_type: '4x4', trail: { grade: 2, surface: ['gravel', 'rock'], stock_ok: true, tyres: 'Drop to 1.8 bar at the gate', water: 'One shallow drift', permit: 'Day permit at the farm gate, R150 a car', bailouts: 'Back to the tar at the halfway gate', signal: 'patchy' },
         organiser: { display_name: 'Johan Greeff' }, group_drive_rsvps: [{ member_id: 'l', status: 'going', profiles: { display_name: 'Low' }, cars: { make: 'Porsche', model: 'Cayenne', nickname: null } }],
         group_drive_segments: [], group_drive_awards: [] }] : []),
-      { id: 'd-next', title: 'Bainskloof breakfast run', starts_at: at(10, 7, 30), meet_point: 'Engen, Wellington', description: 'Route: Wellington → Bainskloof Pass → Wolseley → breakfast at Ceres',
+      { id: 'd-next', title: 'Bainskloof breakfast run', starts_at: at(10, 7, 30), live_started_at: new Date(Date.now() - 40 * 6e4).toISOString(), meet_lat: -33.64, meet_lng: 19.01, meet_point: 'Engen, Wellington', description: 'Route: Wellington → Bainskloof Pass → Wolseley → breakfast at Ceres',
         route_url: 'https://www.google.com/maps/dir/Wellington/Wolseley/Ceres', organiser: { display_name: 'Low' },
         group_drive_rsvps: [{ member_id: 'p', status: 'going', profiles: { display_name: 'Pieter' }, cars: { make: 'Porsche', model: '911 GT3', nickname: null } }, { member_id: 'm', status: 'going', profiles: { display_name: 'Marco' }, cars: { make: 'BMW', model: 'M4', nickname: null } }, { member_id: 'l', status: 'going', profiles: { display_name: 'Low' }, cars: { make: 'Porsche', model: 'Cayenne', nickname: null } }, { member_id: 's', status: 'maybe', profiles: { display_name: 'Sam' }, cars: { make: 'Toyota', model: 'GR Supra', nickname: null } }],
         group_drive_segments: [{ position: 1, segments: { name: 'Bainskloof Pass', direction: 'Wellington → Wolseley' } }], group_drive_awards: [] },
@@ -131,7 +131,7 @@ window.MCDemo = (() => {
           track: tr, profiles: { display_name: 'Low' }, segments: null }], error: null }; }
       case 'my_segment_bests': return { data: data.bests, error: null };
       case 'segment_efforts': return { data: data.runs[st.filters.segment_id] || [], error: null };
-      case 'group_drives': return { data: data.drives, error: null };
+      case 'group_drives': return st.single && st.filters.id ? { data: data.drives.find(g => g.id === st.filters.id) || null, error: null } : { data: data.drives, error: null };
       case 'drives': { const rows = data.myDrives.map(x => ({ ...x, group_drives: x.group_drive_id ? { title: data.drives.find(g => g.id === x.group_drive_id)?.title } : null }));
         return st.filters.id ? { data: rows.find(x => x.id === st.filters.id) || null, error: null } : { data: rows, error: null }; }
       default: return { data: [], error: null };
@@ -156,6 +156,13 @@ window.MCDemo = (() => {
     return {
       from,
       rpc(name, args) {
+        if (name === 'live_positions') {   /* the crew moving along a sample route */
+          const k = Date.now() / 6000, pt = i => { const x = (k + i * 1.3) % (TRACK.length - 1), j = Math.floor(x), f = x - j; return [TRACK[j][0] + (TRACK[j + 1][0] - TRACK[j][0]) * f, TRACK[j][1] + (TRACK[j + 1][1] - TRACK[j][1]) * f]; };
+          const crew = [['Pieter', '911 GT3', 0, 0], ['Marco', 'M4', 1, 0], ['Low', 'Cayenne', 2, 0], ['You (demo)', '911 Carrera S', 3, 0, true], ['Sam', 'GR Supra', 7, 190]];
+          const now = new Date();
+          return Promise.resolve({ data: { live: true, now: now.toISOString(), riders: crew.map(([n, car, i, lag, me]) => { const [lat, lng] = pt(i); return { user_id: 'lv' + i, name: n, car, lat, lng, at: new Date(now - lag * 1000 - 2000).toISOString(), is_me: !!me, speed_kmh: null }; }) }, error: null });
+        }
+        if (name.startsWith('live_')) return Promise.resolve({ data: true, error: null });
         const rows = (data.board[args.p_segment] || []).map(([n, car, me], i) => ({ pos: i + 1, member_id: me ? ME : 'x' + i, display_name: n, car, is_me: !!me, elapsed_ms: me ? (data.bests.find(b => b.segment_id === args.p_segment)?.elapsed_ms ?? null) : null }));
         return Promise.resolve({ data: rows, error: null });
       },
