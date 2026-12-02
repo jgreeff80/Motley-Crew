@@ -144,10 +144,12 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 <body>
 <div id="splash" aria-hidden="true"><img id="splashImg" alt=""><div class="powered"><span>Powered by</span><img src="umbrella-mark.svg" alt=""><b>theUmbrella</b></div></div>
 <script>/* start-up splash: the club's badge, then fade into the app */
-(() => { let l = null, a = null; try { l = localStorage.getItem('mc_logo'); a = localStorage.getItem('mc_accent'); } catch (e) {}
-  const q = new URLSearchParams(location.search).get('club'); if (q && q !== (() => { try { return localStorage.getItem('mc_club'); } catch (e) { return null; } })()) l = null;
-  const i = document.getElementById('splashImg'); if (l) i.src = l; else i.style.opacity = 0;
-  if (a) document.getElementById('splash').style.setProperty('--sp', a); window.SPLASH_T = Date.now(); })();
+(() => { let m = {}, last = null; try { m = JSON.parse(localStorage.getItem('mc_logos') || '{}'); last = localStorage.getItem('mc_club'); } catch (e) {}
+  /* every club the phone has opened is remembered, so the right badge shows at once, also when switching clubs */
+  const q = new URLSearchParams(location.search).get('club'), h = location.hostname.split('.'), sub = h.length > 2 ? h[0].toLowerCase() : null;
+  const c = q ? m[q] : (sub && m['sub:' + sub]) || m[last];
+  const i = document.getElementById('splashImg'); if (c) i.src = c.logo; else i.style.opacity = 0;
+  if (c) document.getElementById('splash').style.setProperty('--sp', c.accent); window.SPLASH_T = Date.now(); })();
 </script>
 <div id="app"><div class="hero"><p class="mute">Starting up…</p></div></div>
 <nav class="tabs hidden" id="tabs"></nav>
@@ -183,9 +185,10 @@ async function loadClub(){
   r.setProperty('--red', data.accent); r.setProperty('--red2', lighten(data.accent, 0.18)); r.setProperty('--hfont', data.heading_font);
   if (data.heading_font === 'Michroma') r.setProperty('--hsize', '0.82');
   document.title = data.name;
-  try { localStorage.setItem('mc_logo', data.logo); localStorage.setItem('mc_accent', data.accent); } catch (e) {}
+  try { const m = JSON.parse(localStorage.getItem('mc_logos') || '{}'), v = { logo: data.logo, accent: data.accent };
+    m[data.slug] = v; if (data.subdomain) m['sub:' + data.subdomain] = v; localStorage.setItem('mc_logos', JSON.stringify(m)); } catch (e) {}
   { const sp = document.getElementById('splash'), si = document.getElementById('splashImg');
-    if (sp && si && !si.getAttribute('src')) { sp.style.setProperty('--sp', data.accent); si.src = data.logo; si.style.opacity = ''; } }
+    if (sp && si && si.getAttribute('src') !== data.logo) { sp.style.setProperty('--sp', data.accent); si.src = data.logo; si.style.opacity = ''; } }
   document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', data.short_name);
   const icon = data.logo === 'logo.jpg' ? 'apple-touch-icon.png' : data.logo.replace(/\.png$/, '-icon.png');
   document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"]').forEach(l => l.setAttribute('href', icon));
@@ -1481,10 +1484,30 @@ async function liveView(id){
   poll(); const t = setInterval(() => { if (location.hash !== '#live-' + id) return clearInterval(t); poll(); }, 4000);
 }
 
+const SPLASH_HTML = document.getElementById('splash').innerHTML;
 function hideSplash(){
-  const sp = document.getElementById('splash'); if (!sp || sp.classList.contains('out')) return;
-  setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 1300); }, Math.max(0, 3000 - (Date.now() - (window.SPLASH_T || 0))));
+  const sp = document.getElementById('splash'); if (!sp || sp.classList.contains('out') || sp.dataset.hiding) return;
+  sp.dataset.hiding = 1;
+  setTimeout(() => { delete sp.dataset.hiding; sp.classList.add('out'); setTimeout(() => { if (sp.classList.contains('out')) sp.style.display = 'none'; }, 1300); },
+    Math.max(0, 3000 - (Date.now() - (window.SPLASH_T || 0))));
 }
+function showSplash(){   /* the club's badge again, e.g. when coming back to the app from another app */
+  const sp = document.getElementById('splash'); if (!sp || !S.club) return;
+  sp.innerHTML = SPLASH_HTML; sp.style.setProperty('--sp', S.club.accent);
+  const si = sp.querySelector('#splashImg'); si.src = S.club.logo; si.style.opacity = '';
+  delete sp.dataset.hiding; sp.style.display = ''; sp.classList.remove('out'); window.SPLASH_T = Date.now();
+}
+/* back in the app after switching away: badge, then the Garage. Not while recording a drive or on a live drive,
+   and the page stays put if something has been typed but not saved (e.g. pasting a Google Maps link) */
+let awayAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { awayAt = Date.now(); return; }
+  if (!awayAt || Date.now() - awayAt < 2000 || !S.club || S.rec || LIVE.id) return;
+  awayAt = 0; showSplash();
+  const typed = [...document.querySelectorAll('#app input, #app textarea')].some(e => (e.type === 'checkbox' || e.type === 'radio') ? e.checked !== e.defaultChecked : (e.type !== 'file' && e.value !== e.defaultValue) || (e.type === 'file' && e.files?.length));
+  if (!S.me || !(S.role === 'member' || isAdmin()) || typed) return hideSplash();
+  if (location.hash === '#garage') route(); else location.hash = 'garage';
+});
 function route(){
   hideSplash();
   setTimeout(livePill, 0);
