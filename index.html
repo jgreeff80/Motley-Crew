@@ -76,6 +76,8 @@ tr.me td{color:#fff;font-weight:700}
 .stars button{background:transparent;color:#555;font-size:30px;padding:0 4px;min-height:44px}
 .stars button.on{color:var(--red2)}
 .hidden{display:none!important}
+.carpic{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px;background:#0f0f0f;display:block;margin-bottom:12px}
+.carph{width:100%;aspect-ratio:16/10;border-radius:10px;border:1px dashed #3a3a3a;display:grid;place-items:center;color:var(--mute);font-size:14px;margin-bottom:12px;background:#0f0f0f}
 @media (prefers-reduced-motion:no-preference){.rec-dot{animation:pulse 1.2s infinite}}
 @keyframes pulse{50%{opacity:.25}}
 .rec-dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--red2);margin-right:6px}
@@ -289,7 +291,7 @@ function stopRec(){
     <div class="gauge"><div><b>${fmtDur((r.end - r.start)/1000)}</b><span>time</span></div><div><b>${(r.dist/1000).toFixed(1)}</b><span>km</span></div><div><b>${Math.round(r.max)}</b><span>top km/h</span></div></div>
     <label>How was it?</label><div class="stars" id="st">${[1,2,3,4,5].map(n => `<button type="button" data-n="${n}" aria-label="${n} stars">★</button>`).join('')}</div>
     <label for="nt">Notes</label><textarea id="nt" placeholder="Road, weather, who was there"></textarea>
-    <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="sh" checked style="width:22px;min-height:22px"> Share with the crew</label>
+    <p class="mute">Only you and the club admins see your drive details. Pass times go on the club leaderboard.</p>
     <p class="err" id="se"></p><div class="row"><button id="sv">Save drive</button><button class="ghost" id="dc">Discard</button></div></div></div>`;
   bindSignout();
   document.querySelectorAll('#st button').forEach(b => b.onclick = () => { rating = +b.dataset.n; document.querySelectorAll('#st button').forEach(x => x.classList.toggle('on', +x.dataset.n <= rating)); });
@@ -302,7 +304,7 @@ function stopRec(){
     if (up.error) { sv.disabled = false; return se.textContent = 'Couldn’t upload the track: ' + up.error.message; }
     const { error } = await sb.from('drives').insert({ id, member_id: S.user.id, car_id: r.car_id, started_at: new Date(r.start).toISOString(), ended_at: new Date(r.end).toISOString(),
       distance_m: Math.round(r.dist), max_speed_kmh: Math.round(r.max*10)/10, rating: rating || null, notes: document.getElementById('nt').value.trim() || null,
-      log_path: path, shared: document.getElementById('sh').checked });
+      log_path: path });
     if (error) { sv.disabled = false; return se.textContent = error.message; }
     S.rec = null;
     $app.innerHTML = head() + `<div class="wrap"><div class="card" style="text-align:center"><h2 style="margin-top:0">Drive saved</h2><p>${(r.dist/1000).toFixed(1)} km in ${fmtDur((r.end-r.start)/1000)}.</p><a href="#passes">Back to the passes</a></div></div>`;
@@ -370,9 +372,13 @@ const opts = list => list.map(v => `<option value="${esc(v)}"></option>`).join('
 /* ---------- garage ---------- */
 async function garageView(){
   await loadCars();
-  $app.innerHTML = head() + `<div class="wrap"><h2>Your garage</h2>${S.cars.length ? '' : '<div class="card"><b>Welcome to the crew.</b> Add your car so your times and drives show what you drove.</div>'}${S.cars.map(c => `<div class="card row"><div><div style="font-weight:800;font-size:18px">${esc(carName(c))}</div>
+  $app.innerHTML = head() + `<div class="wrap"><h2>Your garage</h2>${S.cars.length ? '' : '<div class="card"><b>Welcome to the crew.</b> Add your car so your times and drives show what you drove.</div>'}${S.cars.map(c => `<div class="card">
+    ${c.photo_path ? `<img class="carpic" data-pic="${esc(c.photo_path)}" alt="${esc(carName(c))}">` : `<label class="carph" for="f-${esc(c.id)}">Add a photo of your car</label>`}
+    <div class="row"><div><div style="font-weight:800;font-size:18px">${esc(carName(c))}</div>
     <div class="mute">${esc([c.make, c.model, c.variant, c.model_year].filter(Boolean).join(' · '))}</div></div>
-    <button class="sm ghost sp" data-del="${esc(c.id)}">Remove</button></div>`).join('')}
+    <label class="sp"><span class="pill" style="cursor:pointer;padding:8px 14px">${c.photo_path ? 'Change photo' : 'Add photo'}</span>
+      <input type="file" accept="image/*" id="f-${esc(c.id)}" data-car="${esc(c.id)}" data-old="${esc(c.photo_path || '')}" class="hidden"></label>
+    <button class="sm ghost" data-del="${esc(c.id)}">Remove</button></div><p class="err" id="pe-${esc(c.id)}"></p></div>`).join('')}
     <h2>Add a car</h2><form class="card" id="cf">
       <label for="mks">Make</label><select id="mks" required><option value="">Choose a make</option>${Object.keys(MAKES).sort().map(m => `<option>${esc(m)}</option>`).join('')}<option value="__other">Other…</option></select>
       <input id="mk" class="hidden" placeholder="Type the make" style="margin-top:8px">
@@ -380,12 +386,18 @@ async function garageView(){
       <div class="row"><div style="flex:1 1 140px"><label for="vr">Version or generation</label><input id="vr" list="vrl" placeholder="Optional" autocomplete="off"><datalist id="vrl"></datalist></div>
         <div style="flex:1 1 100px"><label for="yr">Year</label><input id="yr" type="number" inputmode="numeric" min="1950" max="2100"></div></div>
       <label for="nk">Nickname (optional)</label><input id="nk">
+      <label for="np">Photo (optional)</label><input id="np" type="file" accept="image/*">
       <p class="err" id="ce"></p><button style="width:100%">Add car</button></form></div>`;
   bindSignout();
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     if (b.dataset.armed) { await sb.from('cars').delete().eq('id', b.dataset.del); garageView(); }
     else { b.dataset.armed = 1; b.textContent = 'Tap again to remove'; }
   });
+  document.querySelectorAll('input[data-car]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return; const pe = document.getElementById('pe-' + inp.dataset.car); pe.textContent = 'Uploading photo…';
+    const msg = await saveCarPhoto(inp.dataset.car, f, inp.dataset.old); if (msg) return pe.textContent = msg; garageView();
+  });
+  showPics();
   const $mks = document.getElementById('mks'), $mk = document.getElementById('mk'), $md = document.getElementById('md'), $vr = document.getElementById('vr');
   const makeNow = () => $mks.value === '__other' ? $mk.value.trim() : $mks.value;
   $mks.onchange = () => { const other = $mks.value === '__other'; $mk.classList.toggle('hidden', !other); $mk.required = other; if (other) $mk.focus();
@@ -394,10 +406,40 @@ async function garageView(){
   document.getElementById('cf').onsubmit = async e => {
     e.preventDefault();
     if (!makeNow()) return ce.textContent = 'Choose or type a make.';
-    const { error } = await sb.from('cars').insert({ owner_id: S.user.id, make: makeNow(), model: md.value.trim(), variant: vr.value.trim() || null,
-      model_year: yr.value ? +yr.value : null, nickname: nk.value.trim() || null });
-    if (error) return ce.textContent = error.message; garageView();
+    const btn = e.submitter || document.querySelector('#cf button'); btn.disabled = true; ce.textContent = '';
+    const { data: car, error } = await sb.from('cars').insert({ owner_id: S.user.id, make: makeNow(), model: md.value.trim(), variant: vr.value.trim() || null,
+      model_year: yr.value ? +yr.value : null, nickname: nk.value.trim() || null }).select().single();
+    if (error) { btn.disabled = false; return ce.textContent = error.message; }
+    const f = document.getElementById('np').files[0];
+    if (f) { ce.textContent = 'Uploading photo…'; const msg = await saveCarPhoto(car.id, f, ''); if (msg) { btn.disabled = false; return ce.textContent = 'Car added, but the photo failed: ' + msg; } }
+    garageView();
   };
+}
+
+/* car photos: shrink on the phone, store under <user id>/, show with short-lived links */
+async function shrink(file, max = 1600){
+  const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('That file isn’t a photo this phone can read.')); i.src = URL.createObjectURL(file); });
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src);
+  return new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82));
+}
+async function saveCarPhoto(carId, file, oldPath){
+  try {
+    const blob = await shrink(file), path = `${S.user.id}/car-${carId}-${Date.now()}.jpg`;
+    const up = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' });
+    if (up.error) return up.error.message;
+    const { error } = await sb.from('cars').update({ photo_path: path }).eq('id', carId);
+    if (error) return error.message;
+    if (oldPath) await sb.storage.from('photos').remove([oldPath]);
+    return '';
+  } catch (e) { return e.message; }
+}
+async function showPics(){
+  const els = [...document.querySelectorAll('img[data-pic]')]; if (!els.length) return;
+  const { data } = await sb.storage.from('photos').createSignedUrls([...new Set(els.map(e => e.dataset.pic))], 3600);
+  const url = Object.fromEntries((data || []).map(d => [d.path, d.signedUrl]));
+  els.forEach(e => { if (url[e.dataset.pic]) e.src = url[e.dataset.pic]; });
 }
 async function loadCars(){ const { data } = await sb.from('cars').select('*').eq('owner_id', S.user.id).order('created_at'); S.cars = data || []; }
 
