@@ -496,10 +496,19 @@ function gmeterView(gv, peaksReset){   /* same values as the gauge's screens_vie
 const v3 = { dot: (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2], sub: (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]], add: (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]],
   mul: (a, k) => [a[0]*k, a[1]*k, a[2]*k], len: a => Math.hypot(a[0], a[1], a[2]), norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; },
   cross: (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]] };
-function motionCreate(){ return { gm: GMeter.create(), up: null, upAtCal: null, fwd: null, F: [0,0,0], W: 0, n: 0, acc: [0,0,0], accN: 0, lastV: null, lastVt: null, status: 'waiting', resetUntil: 0 }; }
+function motionCreate(){ return { gm: GMeter.create(), up: null, upAtCal: null, fwd: null, F: [0,0,0], W: 0, n: 0, acc: [0,0,0], accN: 0, lastV: null, lastVt: null, status: 'waiting', resetUntil: 0, events: 0, started: performance.now() }; }
+/* until forward is learnt, guess it from how a phone sits in a mount: the back of the phone faces forward
+   (phone upright), or the top of the phone does (phone lying flat) */
+function guessForward(up){
+  const back = [0, 0, -1], top = [0, 1, 0];
+  let f = v3.sub(back, v3.mul(up, v3.dot(back, up)));
+  if (v3.len(f) < 0.5) f = v3.sub(top, v3.mul(up, v3.dot(top, up)));
+  return v3.norm(f);
+}
 function motionReading(m, e, t){
   const ag = e.accelerationIncludingGravity, a0 = e.acceleration;
   if (!ag || ag.x == null) return;
+  m.events++;
   const g3 = [ag.x, ag.y, ag.z];
   const lin = a0 && a0.x != null ? [a0.x, a0.y, a0.z] : null;
   const grav = lin ? v3.sub(g3, lin) : g3;                      /* gravity's reaction points up */
@@ -507,10 +516,11 @@ function motionReading(m, e, t){
   const a = lin || v3.sub(g3, v3.mul(m.up, 9.81));
   const ah = v3.sub(a, v3.mul(m.up, v3.dot(a, m.up)));           /* the horizontal part */
   m.acc = v3.add(m.acc, ah); m.accN++;
-  if (m.fwd && m.upAtCal && v3.dot(m.up, m.upAtCal) < Math.cos(20 * Math.PI / 180)) { m.fwd = null; m.F = [0,0,0]; m.W = 0; m.n = 0; m.status = 'moved'; GMeter.update(m.gm, null, t); }
-  if (!m.fwd) { GMeter.update(m.gm, null, t); return; }
-  const right = v3.cross(m.fwd, m.up);
-  GMeter.update(m.gm, { lon: v3.dot(ah, m.fwd) / 9.81, lat: v3.dot(ah, right) / 9.81 }, t);
+  if (m.fwd && m.upAtCal && v3.dot(m.up, m.upAtCal) < Math.cos(20 * Math.PI / 180)) { m.fwd = null; m.F = [0,0,0]; m.W = 0; m.n = 0; m.status = 'moved'; }
+  const fwd = m.fwd || guessForward(m.up);
+  if (!m.fwd && m.status !== 'moved') m.status = 'guess';
+  const right = v3.cross(fwd, m.up);
+  GMeter.update(m.gm, { lon: v3.dot(ah, fwd) / 9.81, lat: v3.dot(ah, right) / 9.81 }, t);
 }
 function motionGps(m, speedMs, t){   /* each GPS fix with a speed: learn "forward" from speeding up and slowing down */
   if (speedMs == null || !m.up) { m.acc = [0,0,0]; m.accN = 0; return; }
@@ -520,13 +530,13 @@ function motionGps(m, speedMs, t){   /* each GPS fix with a speed: learn "forwar
       const dvdt = (speedMs - m.lastV) / dt, mean = v3.mul(m.acc, 1 / m.accN);
       if (Math.abs(dvdt) > 0.6) { m.F = v3.add(m.F, v3.mul(mean, dvdt)); m.W += v3.len(mean) * Math.abs(dvdt); m.n++; }
       const Fh = v3.sub(m.F, v3.mul(m.up, v3.dot(m.F, m.up)));
-      if (!m.fwd && m.n >= 5 && v3.len(Fh) > 0.5 * m.W) { m.fwd = v3.norm(Fh); m.upAtCal = m.up.slice(); m.status = 'live'; }
+      if (!m.fwd && m.n >= 5 && v3.len(Fh) > 0.5 * m.W) { m.fwd = v3.norm(Fh); m.upAtCal = m.up.slice(); m.status = 'live'; GMeter.resetPeaks(m.gm); m.resetUntil = performance.now() + 1500; }
     }
   }
   m.lastV = speedMs; m.lastVt = t; m.acc = [0,0,0]; m.accN = 0;
 }
 function dialHtml(){
-  return `<div class="gdial" id="gdial" aria-label="G-meter. Press and hold to reset the peaks."><img src="gmeter_bg.jpg" alt=""><svg viewBox="0 0 480 480" aria-hidden="true">
+  return `<p class="mute" id="gnote" style="min-height:1.4em;margin:0 0 8px;font-size:13px"></p><div class="gdial" id="gdial" aria-label="G-meter. Press and hold to reset the peaks."><img src="gmeter_bg.jpg" alt=""><svg viewBox="0 0 480 480" aria-hidden="true">
     ${['brake','accel','left','right'].map(k => `<rect id="pk_${k}" x="-7" y="-1" width="14" height="2" rx="1" fill="#BFC2C7" transform="translate(240 240)" opacity="0"/>`).join('')}
     <polyline id="gTrail" fill="none" stroke="#E3E6E8" stroke-opacity=".35" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points=""/>
     <g id="gDot" transform="translate(240 240)" style="opacity:0"><circle r="9" fill="#FEFEFE" stroke="#000" stroke-opacity=".7" stroke-width="2"/></g>
@@ -543,7 +553,10 @@ function drawDial(){
   $('gTrail').setAttribute('points', w.trail.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
   for (const k in w.peaks) { const q = w.peaks[k], el = $('pk_' + k); el.setAttribute('transform', `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${q.turned ? 90 : 0})`); el.setAttribute('opacity', q.on ? 1 : 0); }
   $('gmInt').textContent = w.int; $('gmDot').textContent = w.dot2; $('gmNum').textContent = w.num;
-  $('gmPeak').textContent = w.peakText || ({ waiting: 'DRIVE OFF TO START', moved: 'PHONE MOVED: DRIVE ON', off: 'MOTION SENSOR OFF', live: '' })[m.status] || '';
+  if (m.status !== 'off' && !r.demoG && m.events === 0 && now - m.started > 3000) m.status = 'nosensor';
+  $('gmPeak').textContent = (m.status === 'live' ? w.peakText : '') || ({ waiting: 'WAITING FOR SENSOR', guess: 'DRIVE OFF TO LOCK ON', moved: 'PHONE MOVED: DRIVE ON', off: 'MOTION SENSOR OFF', nosensor: 'NO MOTION SENSOR', live: '' })[m.status] || '';
+  const note = $('gnote'); if (note) note.textContent = ({ guess: 'Live. It locks on to your car’s direction once you drive off; peaks count from then.', moved: 'The phone moved in its mount. Keep driving and it locks on again.',
+    off: 'Motion access was turned off. Allow “Motion & Orientation” for this site, then start again.', nosensor: 'This browser isn’t sharing the motion sensor. In Brave, turn off fingerprinting protection for this site, or use Safari.' })[m.status] || '';
   r.raf = requestAnimationFrame(drawDial);
 }
 function bindDial(){
