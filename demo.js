@@ -9,6 +9,14 @@ window.MCDemo = (() => {
   const data = {
     me: { id: ME, display_name: 'You (demo)', role: 'member' },
     cars: [{ id: 'car-1', owner_id: ME, make: 'Porsche', model: '911 Carrera S', variant: '997.2', model_year: 2011, nickname: null, photo_path: null }],
+    crewCars: [
+      { id: 'cc1', make: 'Porsche', model: '911 GT3', variant: '991.2', model_year: 2018, nickname: null, photo_path: null, owner: { display_name: 'Pieter' } },
+      { id: 'cc2', make: 'BMW', model: 'M4', variant: 'G82 Competition', model_year: 2022, nickname: null, photo_path: null, owner: { display_name: 'Marco' } },
+      { id: 'cc3', make: 'Ford', model: 'Mustang GT', variant: 'S550', model_year: 2018, nickname: 'Sally', photo_path: null, owner: { display_name: 'Ryan' } },
+      { id: 'cc4', make: 'Toyota', model: 'GR Supra', variant: 'A90 3.0', model_year: 2021, nickname: null, photo_path: null, owner: { display_name: 'Sam' } },
+      { id: 'cc5', make: 'Audi', model: 'R8', variant: 'Gen 2', model_year: 2019, nickname: null, photo_path: null, owner: { display_name: 'Anton' } },
+      { id: 'cc6', make: 'Porsche', model: 'Cayenne', variant: '958.1 S Diesel', model_year: 2014, nickname: null, photo_path: null, owner: { display_name: 'Low' } }
+    ],
     segments: [
       { id: 's1', name: 'Bainskloof Pass', direction: 'Wellington → Wolseley', region: 'Boland (R301/R303)', start_a_lat: 1, finish_a_lat: 1 },
       { id: 's2', name: 'Bainskloof Pass', direction: 'Wolseley → Wellington', region: 'Boland (R301/R303)', start_a_lat: null, finish_a_lat: null },
@@ -72,7 +80,7 @@ window.MCDemo = (() => {
     }
     switch (st.table) {
       case 'profiles': return { data: st.single ? data.me : [data.me], error: null };
-      case 'cars': return { data: data.cars, error: null };
+      case 'cars': return { data: st.neq ? data.crewCars : data.cars, error: null };
       case 'segments': return { data: data.segments, error: null };
       case 'my_segment_bests': return { data: data.bests, error: null };
       case 'segment_efforts': return { data: data.runs[st.filters.segment_id] || [], error: null };
@@ -83,7 +91,7 @@ window.MCDemo = (() => {
   function from(table) {
     const st = { table, op: 'select', filters: {}, single: false, payload: null };
     const b = {
-      select() { return b; }, gte() { return b; }, in() { return b; }, order() { return b; },
+      select() { return b; }, gte() { return b; }, neq(k, v) { st.neq = [k, v]; return b; }, in() { return b; }, order() { return b; },
       eq(k, v) { st.filters[k] = v; return b; },
       single() { st.single = true; return b; },
       insert(p) { st.op = 'insert'; st.payload = Array.isArray(p) ? p[0] : p; return b; },
@@ -118,7 +126,7 @@ window.MCDemo = (() => {
   /* ---------- the guided tour ---------- */
   const STEPS = [
     { hash: 'passes', title: 'Welcome to the Motley Crew app', text: 'This is a demo with sample data, so tap around freely: nothing is saved. Follow the steps here, then join for real at the end.' },
-    { hash: 'garage', title: '1. Add your car', text: 'Pick the make, then the model and generation. Add a photo of your car too. Try it below.' },
+    { hash: 'garage', title: '1. Add your car', text: 'This is the Motley Crew garage: your cars at the top, the whole crew’s below. Tap Add a car and pick the make, model and generation, with a photo.' },
     { hash: 'drives', title: '2. Say if you’re in', text: 'Every club drive is posted here and shared to WhatsApp. Tap I’m in, Maybe or Can’t make it, and open the route in Google Maps.' },
     { hash: 'record', title: '3. Record your drive', text: 'On the day: phone in a mount, screen on, tap Start recording. Only you and the club admins see your speeds and distance.' },
     { hash: 'passes', title: '4. Your passes', text: 'Your best time on Clarence Drive, Bainskloof and Du Toitskloof. Tap Leaderboard: the crew sees positions only, never times. Scenic drives, not races.' },

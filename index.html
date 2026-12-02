@@ -77,6 +77,7 @@ tr.me td{color:#fff;font-weight:700}
 .stars button.on{color:var(--red2)}
 .hidden{display:none!important}
 .carpic{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px;background:#0f0f0f;display:block;margin-bottom:12px}
+.crewg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .carph{width:100%;aspect-ratio:16/10;border-radius:10px;border:1px dashed #3a3a3a;display:grid;place-items:center;color:var(--mute);font-size:14px;margin-bottom:12px;background:#0f0f0f}
 @media (prefers-reduced-motion:no-preference){.rec-dot{animation:pulse 1.2s infinite}}
 @keyframes pulse{50%{opacity:.25}}
@@ -541,15 +542,20 @@ const opts = list => list.map(v => `<option value="${esc(v)}"></option>`).join('
 
 /* ---------- garage ---------- */
 async function garageView(){
-  await loadCars();
-  $app.innerHTML = head() + `<div class="wrap"><h2>Your garage</h2>${S.cars.length ? '' : '<div class="card"><b>Welcome to the crew.</b> Add your car so your times and drives show what you drove.</div>'}${S.cars.map(c => `<div class="card">
+  const [, crewRes] = await Promise.all([loadCars(),
+    sb.from('cars').select('id,make,model,variant,model_year,nickname,photo_path, owner:profiles!cars_owner_id_fkey(display_name)').neq('owner_id', S.user.id).order('created_at')]);
+  const crew = crewRes?.data || [];
+  const open = !S.cars.length;
+  $app.innerHTML = head() + `<div class="wrap"><h2>The Motley Crew garage</h2>
+    <div class="row"><h3 class="rye" style="font-size:20px;margin:6px 0;color:var(--red2)">Your cars</h3><button class="sm sp ${open ? 'hidden' : ''}" id="addc">Add a car</button></div>
+    ${S.cars.length ? '' : '<div class="card"><b>Welcome to the crew.</b> Add your car so the crew can see what you drive.</div>'}${S.cars.map(c => `<div class="card">
     ${c.photo_path ? `<img class="carpic" data-pic="${esc(c.photo_path)}" alt="${esc(carName(c))}">` : `<label class="carph" for="f-${esc(c.id)}">Add a photo of your car</label>`}
     <div class="row"><div><div style="font-weight:800;font-size:18px">${esc(carName(c))}</div>
     <div class="mute">${esc([c.make, c.model, c.variant, c.model_year].filter(Boolean).join(' · '))}</div></div>
     <label class="sp"><span class="pill" style="cursor:pointer;padding:8px 14px">${c.photo_path ? 'Change photo' : 'Add photo'}</span>
       <input type="file" accept="image/*" id="f-${esc(c.id)}" data-car="${esc(c.id)}" data-old="${esc(c.photo_path || '')}" class="hidden"></label>
     <button class="sm ghost" data-del="${esc(c.id)}">Remove</button></div><p class="err" id="pe-${esc(c.id)}"></p></div>`).join('')}
-    <h2>Add a car</h2><form class="card" id="cf">
+    <form class="card ${open ? '' : 'hidden'}" id="cf"><h3 class="rye" style="font-size:20px;margin:0">Add a car</h3>
       <label for="mks">Make</label><select id="mks" required><option value="">Choose a make</option>${Object.keys(MAKES).sort().map(m => `<option>${esc(m)}</option>`).join('')}<option value="__other">Other…</option></select>
       <input id="mk" class="hidden" placeholder="Type the make" style="margin-top:8px">
       <label for="md">Model</label><input id="md" required list="mdl" placeholder="Pick or type" autocomplete="off"><datalist id="mdl"></datalist>
@@ -557,8 +563,16 @@ async function garageView(){
         <div style="flex:1 1 100px"><label for="yr">Year</label><input id="yr" type="number" inputmode="numeric" min="1950" max="2100"></div></div>
       <label for="nk">Nickname (optional)</label><input id="nk">
       <label for="np">Photo (optional)</label><input id="np" type="file" accept="image/*">
-      <p class="err" id="ce"></p><button style="width:100%">Add car</button></form></div>`;
+      <p class="err" id="ce"></p><button style="width:100%">Add car</button></form>
+    <h3 class="rye" style="font-size:20px;margin:28px 0 6px;color:var(--red2)">The crew’s cars${crew.length ? ` (${crew.length})` : ''}</h3>
+    ${crew.length ? `<div class="crewg">${crew.map(c => `<div class="card" style="margin:0;padding:10px">
+      ${c.photo_path ? `<img class="carpic" style="margin-bottom:8px" data-pic="${esc(c.photo_path)}" alt="${esc(carName(c))}">` : `<div class="carph" style="margin-bottom:8px;font-size:13px">No photo yet</div>`}
+      <div style="font-weight:800;line-height:1.25">${esc(carName(c))}</div>
+      <div class="mute" style="font-size:13px">${esc([c.nickname ? `${c.make} ${c.model}` : null, c.variant, c.model_year].filter(Boolean).join(' · '))}</div>
+      <div style="font-size:14px;margin-top:4px">${esc(c.owner?.display_name || '')}</div></div>`).join('')}</div>`
+      : '<p class="mute">As the crew joins, their cars show up here.</p>'}</div>`;
   bindSignout();
+  const addc = document.getElementById('addc'); if (addc) addc.onclick = () => { document.getElementById('cf').classList.remove('hidden'); addc.classList.add('hidden'); document.getElementById('mks').focus(); };
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     if (b.dataset.armed) { await sb.from('cars').delete().eq('id', b.dataset.del); garageView(); }
     else { b.dataset.armed = 1; b.textContent = 'Tap again to remove'; }
