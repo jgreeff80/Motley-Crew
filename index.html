@@ -889,7 +889,7 @@ async function myDriveView(id){
   } else if (keep.filter(x => x.spd != null).length > keep.length * 0.6) {
     const sp = keep.map((x, i) => { let s = 0, k = 0; for (let j = Math.max(0, i - 2); j <= Math.min(keep.length - 1, i + 2); j++) if (keep[j].spd != null) { s += keep[j].spd; k++; } return k ? s / k : 0; });
     col = i => speedColour((sp[i] + sp[i + 1]) / 2);
-    legend = `<div class="grleg"><span>0</span><i class="spd"></i><span>120+ km/h</span></div>`;
+    legend = `<div class="grleg"><span>0</span><i class="spd"></i><span>250 km/h</span></div>`;
   }
   if (col) {
     for (let i = 1, a = 0; i < keep.length; i++) {
@@ -920,9 +920,9 @@ function routeGrades(p, handLevel){
   }
   return { src: 'gps', g, up: Math.max(0, ...g), down: -Math.min(0, ...g) };
 }
-/* speed: grey when slow, amber at 60, red from 120 km/h */
+/* speed: grey when slow, amber at 125, red at 250 km/h */
 function speedColour(k){
-  const t = Math.min(1, Math.max(0, Math.round(k / 15) * 15 / 120)), mix = (f, to, u) => f.map((v, i) => Math.round(v + (to[i] - v) * u));
+  const t = Math.min(1, Math.max(0, Math.round(k / 25) * 25 / 250)), mix = (f, to, u) => f.map((v, i) => Math.round(v + (to[i] - v) * u));
   const c = t < .5 ? mix([207, 207, 207], [245, 179, 36], t * 2) : mix([245, 179, 36], [255, 45, 45], t * 2 - 1);
   return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
 }
