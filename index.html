@@ -552,7 +552,31 @@ const AWARDS = [
   { k:'most_jerky', t:'Most jerky', d:'The coffee-spiller' },
   { k:'slowest', t:'Tail-end Charlie', d:'Brought up the rear' }
 ];
-const AW = Object.fromEntries(AWARDS.map(a => [a.k, a]));
+const AWARDS_TRAIL = [   /* gravel and 4x4 drives: no speed awards */
+  { k:'smoothest_line', t:'Smoothest line', d:'Picked the cleanest line all day' },
+  { k:'recovery_hero', t:'Recovery hero', d:'First out with the strap' },
+  { k:'slowest', t:'Tail-end Charlie', d:'Brought up the rear' }
+];
+const awardsFor = g => g?.route_type && g.route_type !== 'road' ? AWARDS_TRAIL : AWARDS;
+const AW = Object.fromEntries(AWARDS.concat(AWARDS_TRAIL).map(a => [a.k, a]));
+/* trail details on a planned drive */
+const GRADES = { 1: 'Grade 1: any SUV, dry gravel', 2: 'Grade 2: some ruts and rocks, care needed', 3: 'Grade 3: steep or rocky, good clearance', 4: 'Grade 4: low range and recovery gear', 5: 'Grade 5: serious 4x4 only' };
+const SURFACES = ['gravel', 'sand', 'rock', 'mud', 'tar'];
+const SIGNAL = { good: 'Good', patchy: 'Patchy', none: 'None' };
+function trailBlock(g){
+  if (!g.route_type || g.route_type === 'road') return '';
+  const t = g.trail || {}, rows = [];
+  if (t.grade) rows.push(`<b>${esc(GRADES[t.grade] || 'Grade ' + t.grade)}</b>`);
+  if (t.surface?.length) rows.push('Surface: ' + esc(t.surface.join(', ')));
+  if (t.stock_ok != null) rows.push(t.stock_ok ? 'Fine for a stock Cayenne' : '<span style="color:var(--red2)">Not for a stock Cayenne</span>');
+  if (t.tyres) rows.push('Tyres: ' + esc(t.tyres));
+  if (t.water) rows.push('Water crossings: ' + esc(t.water));
+  if (t.permit) rows.push('Permit or booking: ' + esc(t.permit));
+  if (t.bailouts) rows.push('Bail-out points: ' + esc(t.bailouts));
+  if (t.signal) rows.push('Phone signal: ' + esc(SIGNAL[t.signal] || t.signal));
+  return rows.length ? `<div style="border-left:3px solid var(--red2);padding:2px 0 2px 10px;margin:8px 0">${rows.map(r => `<div style="margin:2px 0">${r}</div>`).join('')}</div>` : '';
+}
+const typePill = g => g.route_type && g.route_type !== 'road' ? `<span class="pill">${g.route_type === '4x4' ? '4x4' : 'Gravel'}${g.trail?.grade ? ' · grade ' + g.trail.grade : ''}</span>` : '';
 const TROPHY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>';
 const who = r => (r.profiles?.display_name || '') + (r.cars ? ` (${carName(r.cars)})` : '');
 const driveLink = id => location.origin + location.pathname + '#drive-' + id;
@@ -560,7 +584,7 @@ const driveLink = id => location.origin + location.pathname + '#drive-' + id;
 async function drivesView(focus){
   const isAdm = isAdmin();
   $app.innerHTML = head() + `<div class="wrap"><div class="row"><h2>Group drives</h2>${isAdm ? '<button class="sm sp" id="nw">Plan a drive</button>' : ''}</div><div id="gl"><p class="empty">Loading…</p></div></div>`;
-  bindSignout(); if (isAdm) document.getElementById('nw').onclick = planDrive;
+  bindSignout(); if (isAdm) document.getElementById('nw').onclick = () => planDrive();
   const since = new Date(Date.now() - 60*864e5).toISOString();
   const { data, error } = await sb.from('group_drives')
     .select('*, organiser:profiles!group_drives_organiser_id_fkey(display_name), group_drive_rsvps(member_id,status,car_id, profiles(display_name), cars(make,model,nickname)), group_drive_segments(position, segments(name,direction)), group_drive_awards(award,winner_name,car,note)')
@@ -578,15 +602,15 @@ async function drivesView(focus){
     const won = Object.fromEntries(g.group_drive_awards.map(a => [a.award, a]));
     const awardsBlock = past
       ? (g.group_drive_awards.length
-          ? `<h3 class="rye" style="font-size:20px;margin:16px 0 6px;color:var(--red2)">The awards</h3>${AWARDS.filter(a => won[a.k]).map(a => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span style="color:var(--red2)">${TROPHY}</span><div><div style="font-weight:600">${esc(a.t)}</div><div class="mute">${esc(a.d)}</div></div><div class="sp" style="text-align:right"><div style="font-weight:800">${esc(won[a.k].winner_name)}</div><div class="mute">${esc(won[a.k].car || '')}</div></div></div>${won[a.k].note ? `<p class="mute" style="margin:0 0 6px 34px">“${esc(won[a.k].note)}”</p>` : ''}`).join('')}`
+          ? `<h3 class="rye" style="font-size:20px;margin:16px 0 6px;color:var(--red2)">The awards</h3>${awardsFor(g).filter(a => won[a.k]).map(a => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span style="color:var(--red2)">${TROPHY}</span><div><div style="font-weight:600">${esc(a.t)}</div><div class="mute">${esc(a.d)}</div></div><div class="sp" style="text-align:right"><div style="font-weight:800">${esc(won[a.k].winner_name)}</div><div class="mute">${esc(won[a.k].car || '')}</div></div></div>${won[a.k].note ? `<p class="mute" style="margin:0 0 6px 34px">“${esc(won[a.k].note)}”</p>` : ''}`).join('')}`
           : `<p class="mute">Awards coming soon.</p>`) + (admin ? `<button class="sm ghost" data-aw="${esc(g.id)}" style="margin-top:8px">${g.group_drive_awards.length ? 'Edit awards' : 'Announce awards'}</button>` : '')
-      : `<p class="mute" style="margin-top:10px">Up for grabs: ${AWARDS.map(a => esc(a.t)).join(' · ')}. Announced here after the drive. No times or speeds are shown.</p>`;
+      : `<p class="mute" style="margin-top:10px">Up for grabs: ${awardsFor(g).map(a => esc(a.t)).join(' · ')}. Announced here after the drive. No times or speeds are shown.</p>`;
     return `<div class="card" id="drive-${esc(g.id)}"><div class="row"><span class="pill ${past?'':'red'}">${past?'Done':'Coming up'}</span><span class="mute">${fmtDate(g.starts_at)}</span></div>
-      <h2 style="margin:10px 0 4px">${esc(g.title)}</h2>
+      <h2 style="margin:10px 0 4px">${esc(g.title)} ${typePill(g)}</h2>${trailBlock(g)}
       ${g.meet_point ? `<p><b>Meet:</b> ${esc(g.meet_point)}</p>` : ''}${passes.length ? `<p><b>Passes:</b> ${esc(passes.join(', '))}</p>` : ''}
       ${g.description ? `<p class="mute" style="white-space:pre-line">${esc(g.description)}</p>` : ''}
       ${g.route_url ? `<p><a class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="${esc(g.route_url)}">Open route in Google Maps</a></p>` : ''}
-      <p class="mute">${past ? 'Drove' : 'Going'} (${going.length}): ${esc(going.map(who).join(', ') || 'nobody yet')}${!past && maybe.length ? ` · Maybe: ${esc(maybe.map(who).join(', '))}` : ''}</p>
+      <p class="mute">${past ? 'Drove' : 'Going'} (${going.length}): ${esc(going.map(who).join(', ') || 'nobody yet')}${!past && maybe.length ? ` · Maybe: ${esc(maybe.map(who).join(', '))}` : ''}</p>${admin ? `<p style="margin:0 0 8px"><button class="sm ghost" data-again="${esc(g.id)}">Plan this route again</button></p>` : ''}
       ${!past && (myR === 'going' || myR === 'maybe') && S.cars.length > 1 ? `<div class="row" style="margin:4px 0 8px"><label for="rc-${esc(g.id)}" style="margin:0">Your car</label>
         <select id="rc-${esc(g.id)}" data-rc="${esc(g.id)}" data-st="${esc(myR)}" style="flex:1;min-height:40px;padding:8px">${S.cars.map(c => `<option value="${esc(c.id)}" ${c.id === myCar ? 'selected' : ''}>${esc(carName(c))}</option>`).join('')}</select></div>` : ''}
       ${past ? '' : `<div class="seg">${['going','maybe','not_going'].map(s => `<button class="sm ${myR===s?'on':'ghost'}" data-g="${esc(g.id)}" data-s="${s}">${{going:'I’m in',maybe:'Maybe',not_going:'Can’t make it'}[s]}</button>`).join('')}</div>
@@ -611,6 +635,7 @@ async function drivesView(focus){
   });
   document.querySelectorAll('[data-rc]').forEach(sel => sel.onchange = () => rsvp(sel.dataset.rc, sel.dataset.st, sel.value));
   document.querySelectorAll('[data-aw]').forEach(b => b.onclick = () => awardsForm(list.find(g => g.id === b.dataset.aw)));
+  document.querySelectorAll('[data-again]').forEach(b => b.onclick = () => planDrive(b.dataset.again));
   if (focus) document.getElementById('drive-' + focus)?.scrollIntoView({ block: 'start' });
 }
 
@@ -624,13 +649,13 @@ async function awardsForm(g){
   const opt = going.map(r => `<option value="${esc(r.member_id)}">${esc(r.profiles?.display_name || '')}</option>`).join('');
   $app.innerHTML = head() + `<div class="wrap"><p><a href="#drives">← Group drives</a></p><h2>Awards: ${esc(g.title)}</h2>
     <p class="mute">Pick a winner for each award, or leave it blank. Members see the winner, their car and your note, never times or speeds.</p>
-    <form class="card" id="af2">${AWARDS.map(a => `<label for="w-${a.k}" style="color:var(--ink);font-weight:600">${esc(a.t)}</label>
+    <form class="card" id="af2">${awardsFor(g).map(a => `<label for="w-${a.k}" style="color:var(--ink);font-weight:600">${esc(a.t)}</label>
       <select id="w-${a.k}"><option value="">No award</option>${opt}<option value="__other">Someone else…</option></select>
       <input id="o-${a.k}" class="hidden" placeholder="Their name" style="margin-top:8px">
       <input id="n-${a.k}" placeholder="Short note (optional)" style="margin-top:8px" maxlength="120">`).join('')}
       <p class="err" id="ae2"></p><button style="width:100%">Announce to the crew</button></form></div>`;
   bindSignout();
-  AWARDS.forEach(a => {
+  awardsFor(g).forEach(a => {
     const sel = document.getElementById('w-' + a.k), oth = document.getElementById('o-' + a.k), w = won[a.k];
     if (w) { const r = going.find(r => r.profiles?.display_name === w.winner_name); sel.value = r ? r.member_id : '__other'; if (!r) oth.value = w.winner_name; document.getElementById('n-' + a.k).value = w.note || ''; }
     const sync = () => oth.classList.toggle('hidden', sel.value !== '__other'); sel.onchange = sync; sync();
@@ -638,7 +663,7 @@ async function awardsForm(g){
   document.getElementById('af2').onsubmit = async e => {
     e.preventDefault(); const err = document.getElementById('ae2'); err.textContent = 'Saving…';
     const rows = [], clear = [];
-    for (const a of AWARDS) {
+    for (const a of awardsFor(g)) {
       const v = document.getElementById('w-' + a.k).value, note = document.getElementById('n-' + a.k).value.trim() || null;
       if (!v) { clear.push(a.k); continue; }
       if (v === '__other') { const nm = document.getElementById('o-' + a.k).value.trim(); if (!nm) return err.textContent = `Type a name for ${a.t}, or choose No award.`;
@@ -650,21 +675,59 @@ async function awardsForm(g){
     location.hash = 'drive-' + g.id;
   };
 }
-async function planDrive(){
+async function planDrive(fromId){
   const { data: segs } = await sb.from('segments').select('id,name,direction').eq('is_active', true).order('name').order('direction');
+  /* the club's route library: any earlier drive can be planned again */
+  const { data: lib } = await sb.from('group_drives').select('id,title,starts_at,meet_point,description,route_url,route_stops,route_type,trail, group_drive_segments(segment_id)').eq('club_id', S.club.id).order('starts_at', { ascending: false }).limit(100);
+  const off = hasOffRoad();
   $app.innerHTML = head() + `<div class="wrap"><p><a href="#drives">← Group drives</a></p><h2>Plan a drive</h2>
     <div class="card"><label for="ml" style="color:var(--ink);font-weight:600;margin-top:0">Google Maps link</label>
       <p class="mute" style="margin:0 0 6px">In Google Maps, plan the route, tap Share, copy the link and paste it here. The drive fills itself in.</p>
       <input id="ml" type="url" inputmode="url" placeholder="https://maps.app.goo.gl/…" autocomplete="off">
       <p class="err" id="me" style="margin:6px 0 0"></p><div id="ms"></div></div>
+    ${lib?.length ? `<div class="card"><label for="lb" style="color:var(--ink);font-weight:600;margin-top:0">Or start from an earlier drive</label>
+      <select id="lb"><option value="">Choose a route the club has driven</option>${lib.map(g => `<option value="${esc(g.id)}">${esc(g.title)}${g.route_type && g.route_type !== 'road' ? ' (' + esc(g.route_type) + ')' : ''} · ${esc(new Date(g.starts_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }))}</option>`).join('')}</select></div>` : ''}
     <form class="card" id="pf">
+    ${off ? `<label>Type of drive</label><div class="seg" id="rt">${[['road','Road'],['gravel','Gravel'],['4x4','4x4']].map(([k, l]) => `<button type="button" class="sm ${k === 'road' ? 'on' : 'ghost'}" data-rt="${k}">${l}</button>`).join('')}</div>` : ''}
     <label for="t">Name</label><input id="t" required placeholder="Sunday run to Kleinmond">
     <label for="d">Date and time</label><input id="d" type="datetime-local" required>
     <label for="m">Meeting point</label><input id="m" placeholder="Engen, Gordon’s Bay">
-    <label>Passes on the route</label>${(segs||[]).map(s => `<label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" value="${esc(s.id)}" data-dir="${esc(s.direction)}" style="width:22px;min-height:22px"> ${esc(s.name)} · ${esc(s.direction)}</label>`).join('')}
+    <div id="trf" class="hidden">
+      <label for="tg">Grade</label><select id="tg"><option value="">Not graded</option>${Object.entries(GRADES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
+      <label>Surface</label><div style="display:flex;flex-wrap:wrap;gap:6px 16px">${SURFACES.map(x => `<label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:0"><input type="checkbox" data-sf="${x}" style="width:22px;min-height:22px"> ${x}</label>`).join('')}</div>
+      <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="tso" style="width:22px;min-height:22px"> Fine for a stock Cayenne</label>
+      <label for="tty">Tyres</label><input id="tty" placeholder="All-terrains; drop to 1.6 bar on the sand" maxlength="140">
+      <label for="tw">Water crossings</label><input id="tw" placeholder="One shallow river crossing" maxlength="140">
+      <label for="tp">Permit or booking</label><input id="tp" placeholder="Day permit from the farm, R150 a car" maxlength="160">
+      <label for="tb">Bail-out points</label><input id="tb" placeholder="Back to the tar at the halfway gate" maxlength="160">
+      <label for="tsg">Phone signal</label><select id="tsg"><option value="">Not sure</option>${Object.entries(SIGNAL).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+    </div>
+    <div id="psf"><label>Passes on the route</label>${(segs||[]).map(s => `<label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" value="${esc(s.id)}" data-dir="${esc(s.direction)}" style="width:22px;min-height:22px"> ${esc(s.name)} · ${esc(s.direction)}</label>`).join('')}</div>
     <label for="x">Notes for the crew</label><textarea id="x"></textarea>
     <p class="err" id="pe"></p><button style="width:100%">Post the drive</button></form></div>`;
   bindSignout(); S.route = null;
+  let rtype = 'road';
+  const setType = k => { rtype = k; document.querySelectorAll('[data-rt]').forEach(b => { b.classList.toggle('on', b.dataset.rt === k); b.classList.toggle('ghost', b.dataset.rt !== k); });
+    document.getElementById('trf').classList.toggle('hidden', k === 'road');
+    document.getElementById('psf').classList.toggle('hidden', k !== 'road');   /* gravel and 4x4 drives aren't timed */ };
+  document.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => setType(b.dataset.rt));
+  const fill = g => {   /* copy an earlier drive into the form (date left for the admin to pick) */
+    if (!g) return;
+    t.value = g.title || ''; m.value = g.meet_point || ''; x.value = g.description || '';
+    S.route = g.route_url ? { url: g.route_url, stops: g.route_stops } : null;
+    document.getElementById('ml').value = g.route_url || '';
+    if (off) setType(g.route_type || 'road');
+    const tr = g.trail || {};
+    document.getElementById('tg').value = tr.grade || ''; document.getElementById('tso').checked = !!tr.stock_ok;
+    document.querySelectorAll('[data-sf]').forEach(c => c.checked = (tr.surface || []).includes(c.dataset.sf));
+    document.getElementById('tty').value = tr.tyres || ''; document.getElementById('tw').value = tr.water || '';
+    document.getElementById('tp').value = tr.permit || ''; document.getElementById('tb').value = tr.bailouts || ''; document.getElementById('tsg').value = tr.signal || '';
+    const ss = new Set((g.group_drive_segments || []).map(z => z.segment_id));
+    document.querySelectorAll('#psf input[type=checkbox]').forEach(c => c.checked = ss.has(c.value));
+    document.getElementById('ms').innerHTML = `<p class="mute" style="margin-top:8px">Copied from “${esc(g.title)}”. Pick the date and time, check the rest, and post.</p>`;
+  };
+  const $lb = document.getElementById('lb'); if ($lb) $lb.onchange = () => fill((lib || []).find(g => g.id === $lb.value));
+  if (fromId) { if ($lb) $lb.value = fromId; fill((lib || []).find(g => g.id === fromId)); }
   const $ml = document.getElementById('ml'), $me = document.getElementById('me');
   const readLink = async () => {
     const raw = $ml.value.trim(); if (!raw) return; $me.textContent = 'Reading the route…'; document.getElementById('ms').innerHTML = '';
@@ -675,7 +738,7 @@ async function planDrive(){
     if (!t.value.trim()) t.value = stops.length > 1 ? `Run to ${shortName(last.name)}` : shortName(first.name);
     if (!m.value.trim()) m.value = first.name;
     if (!x.value.trim()) x.value = 'Route: ' + stops.map(st => shortName(st.name)).join(' → ');
-    document.querySelectorAll('#pf input[type=checkbox]').forEach(c => { if (found.has(c.dataset.dir)) c.checked = true; });
+    document.querySelectorAll('#psf input[type=checkbox]').forEach(c => { if (found.has(c.dataset.dir)) c.checked = true; });
     $me.textContent = '';
     document.getElementById('ms').innerHTML = `<p style="margin:10px 0 4px;font-weight:600">${stops.length} stop${stops.length>1?'s':''} found</p><ol class="mute" style="margin:0;padding-left:20px">${stops.map(st => `<li>${esc(st.name)}</li>`).join('')}</ol>
       ${found.size ? `<p style="margin-top:8px">Passes ticked: ${esc([...found].join(', '))}</p>` : '<p class="mute" style="margin-top:8px">No club passes spotted. Tick any below by hand.</p>'}
@@ -687,9 +750,13 @@ async function planDrive(){
     e.preventDefault();
     const { data, error } = await sb.from('group_drives').insert({ club_id: S.club.id, title: t.value.trim(), starts_at: new Date(d.value).toISOString(),
       meet_point: m.value.trim() || null, description: x.value.trim() || null, organiser_id: S.user.id,
-      route_url: S.route?.url || null, route_stops: S.route?.stops || null }).select().single();
+      route_url: S.route?.url || null, route_stops: S.route?.stops || null, route_type: rtype,
+      trail: rtype === 'road' ? null : Object.fromEntries(Object.entries({ grade: +document.getElementById('tg').value || null,
+        surface: [...document.querySelectorAll('[data-sf]:checked')].map(c => c.dataset.sf), stock_ok: document.getElementById('tso').checked,
+        tyres: document.getElementById('tty').value.trim(), water: document.getElementById('tw').value.trim(), permit: document.getElementById('tp').value.trim(),
+        bailouts: document.getElementById('tb').value.trim(), signal: document.getElementById('tsg').value }).filter(([k, v]) => v !== '' && v !== null && !(Array.isArray(v) && !v.length))) }).select().single();
     if (error) return pe.textContent = error.message;
-    const ids = [...document.querySelectorAll('#pf input[type=checkbox]:checked')].map((c, i) => ({ group_drive_id: data.id, segment_id: c.value, position: i + 1 }));
+    const ids = rtype !== 'road' ? [] : [...document.querySelectorAll('#psf input[type=checkbox]:checked')].map((c, i) => ({ group_drive_id: data.id, segment_id: c.value, position: i + 1 }));
     if (ids.length) await sb.from('group_drive_segments').insert(ids);
     await sb.from('group_drive_rsvps').insert({ group_drive_id: data.id, member_id: S.user.id, status: 'going', car_id: S.cars[0]?.id || null });
     location.hash = 'drive-' + data.id;

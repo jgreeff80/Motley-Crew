@@ -53,6 +53,10 @@ window.MCDemo = (() => {
       s1: [['Sam', 'GR Supra'], ['You (demo)', '911 Carrera S', true], ['Anton', 'Audi R8']]
     },
     drives: [
+      ...(CLUB.slug === 'sa-cayenne' ? [{ id: 'd-trail', title: 'Farm 4x4 trail day', starts_at: at(17, 8), meet_point: 'Engen, Paarl', description: 'Easy farm tracks, lunch at the dam. Bring a recovery strap.',
+        route_type: '4x4', trail: { grade: 2, surface: ['gravel', 'rock'], stock_ok: true, tyres: 'Drop to 1.8 bar at the gate', water: 'One shallow drift', permit: 'Day permit at the farm gate, R150 a car', bailouts: 'Back to the tar at the halfway gate', signal: 'patchy' },
+        organiser: { display_name: 'Johan Greeff' }, group_drive_rsvps: [{ member_id: 'l', status: 'going', profiles: { display_name: 'Low' }, cars: { make: 'Porsche', model: 'Cayenne', nickname: null } }],
+        group_drive_segments: [], group_drive_awards: [] }] : []),
       { id: 'd-next', title: 'Bainskloof breakfast run', starts_at: at(10, 7, 30), meet_point: 'Engen, Wellington', description: 'Route: Wellington → Bainskloof Pass → Wolseley → breakfast at Ceres',
         route_url: 'https://www.google.com/maps/dir/Wellington/Wolseley/Ceres', organiser: { display_name: 'Low' },
         group_drive_rsvps: [{ member_id: 'p', status: 'going', profiles: { display_name: 'Pieter' }, cars: { make: 'Porsche', model: '911 GT3', nickname: null } }, { member_id: 'm', status: 'going', profiles: { display_name: 'Marco' }, cars: { make: 'BMW', model: 'M4', nickname: null } }, { member_id: 'l', status: 'going', profiles: { display_name: 'Low' }, cars: { make: 'Porsche', model: 'Cayenne', nickname: null } }, { member_id: 's', status: 'maybe', profiles: { display_name: 'Sam' }, cars: { make: 'Toyota', model: 'GR Supra', nickname: null } }],
