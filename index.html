@@ -311,15 +311,74 @@ function stopRec(){
 }
 const alertBox = m => { const g = document.getElementById('gs'); if (g) g.textContent = m; };
 
+
+/* ---------- car catalogue (pick lists; typing anything else still works) ---------- */
+const MAKES = {
+  'Porsche': ['911 Carrera','911 Carrera S','911 Carrera 4S','911 Targa','911 GTS','911 Turbo','911 Turbo S','911 GT3','911 GT3 RS','911 GT3 Touring','911 GT2 RS','911 Dakar','911 S/T','Boxster','Boxster S','Boxster GTS','Boxster Spyder','Cayman','Cayman S','Cayman GTS','Cayman GT4','Cayman GT4 RS','718 Boxster','718 Cayman','Cayenne','Cayenne S','Cayenne Diesel','Cayenne S Diesel','Cayenne GTS','Cayenne Turbo','Cayenne Turbo S','Cayenne Turbo GT','Cayenne Coupé','Macan','Macan S','Macan GTS','Macan Turbo','Macan Electric','Panamera','Panamera 4S','Panamera GTS','Panamera Turbo','Taycan','Taycan 4S','Taycan GTS','Taycan Turbo','Taycan Turbo S','Carrera GT','918 Spyder','944','968','928','356'],
+  'Ferrari': ['296 GTB','296 GTS','SF90 Stradale','SF90 Spider','F8 Tributo','F8 Spider','488 GTB','488 Spider','488 Pista','458 Italia','458 Spider','458 Speciale','F430','360 Modena','812 Superfast','812 GTS','812 Competizione','12Cilindri','F12berlinetta','Roma','Roma Spider','Portofino','Portofino M','California','California T','GTC4Lusso','FF','Purosangue','LaFerrari','Enzo','Testarossa','F40'],
+  'Lamborghini': ['Huracán','Huracán EVO','Huracán STO','Huracán Tecnica','Huracán Sterrato','Temerario','Aventador','Aventador S','Aventador SVJ','Revuelto','Urus','Urus S','Urus Performante','Urus SE','Gallardo','Murciélago'],
+  'McLaren': ['Artura','750S','720S','765LT','650S','675LT','570S','570GT','600LT','540C','GT','GTS','MP4-12C','Senna','Elva','P1'],
+  'Aston Martin': ['Vantage','DB11','DB12','DBS','DBX','DBX707','Valhalla','Vanquish','DB9','Rapide'],
+  'Bentley': ['Continental GT','Continental GTC','Flying Spur','Bentayga','Mulsanne'],
+  'Rolls-Royce': ['Ghost','Phantom','Wraith','Dawn','Cullinan','Spectre'],
+  'Maserati': ['MC20','GranTurismo','GranCabrio','Ghibli','Quattroporte','Levante','Grecale'],
+  'Ford': ['Mustang GT','Mustang Mach 1','Mustang Dark Horse','Mustang EcoBoost','Shelby GT350','Shelby GT500','Mustang Mach-E','Ranger Raptor','F-150 Raptor','Focus RS','Focus ST','Fiesta ST','GT'],
+  'Chevrolet': ['Corvette C8','Corvette Z06','Corvette C7','Camaro SS','Camaro ZL1','Lumina SS'],
+  'Dodge': ['Challenger SRT','Challenger Hellcat','Charger SRT','Viper','RAM TRX'],
+  'Nissan': ['GT-R','GT-R Nismo','Z','370Z','370Z Nismo','350Z','Skyline GT-R R34','Skyline GT-R R33','Skyline GT-R R32','Patrol','Navara'],
+  'Toyota': ['GR Supra','GR86','GR Yaris','GR Corolla','Supra A80','Land Cruiser','Land Cruiser 70','Hilux GR Sport','86'],
+  'Honda': ['Civic Type R','NSX','S2000','Integra Type R'],
+  'Mazda': ['MX-5','RX-7','RX-8'],
+  'Subaru': ['WRX','WRX STI','BRZ','Impreza WRX'],
+  'Mitsubishi': ['Lancer Evolution','Pajero'],
+  'BMW': ['M2','M3','M4','M5','M8','M3 Touring','X3 M','X4 M','X5 M','X6 M','XM','M135i','M240i','M340i','Z4 M40i','i8','1M','M235i','Z4','X5','X7','3 Series','5 Series'],
+  'Mercedes-Benz': ['AMG GT','AMG GT 63','AMG GT Black Series','SLS AMG','C 63 AMG','E 63 AMG','A 45 AMG','CLA 45 AMG','G 63 AMG','GLE 63 AMG','SL 63 AMG','S 63 AMG','C-Class','E-Class','S-Class','G-Class','SL','SLK','SLC'],
+  'Audi': ['R8','R8 V10 Performance','RS3','RS4','RS5','RS6','RS7','RS Q3','RS Q8','RS e-tron GT','TT RS','S3','S4','S5','SQ5','SQ7','SQ8','Q7','Q8'],
+  'Volkswagen': ['Golf GTI','Golf R','Golf GTI Clubsport','Polo GTI','Scirocco R','Amarok','Touareg'],
+  'Lotus': ['Emira','Exige','Elise','Evora','Eletre'],
+  'Jaguar': ['F-Type','F-Type R','F-Pace SVR','XKR','E-Type'],
+  'Land Rover': ['Defender','Defender Octa','Range Rover','Range Rover Sport','Range Rover Sport SVR','Range Rover Velar','Discovery'],
+  'Alfa Romeo': ['Giulia Quadrifoglio','Stelvio Quadrifoglio','4C','Giulia','Stelvio'],
+  'Mini': ['John Cooper Works','Cooper S','JCW GP'],
+  'Renault': ['Mégane RS','Mégane RS Trophy','Clio RS'],
+  'Hyundai': ['i20 N','i30 N','Elantra N','Ioniq 5 N'],
+  'Lexus': ['LC 500','RC F','IS F','LFA','LX'],
+  'Tesla': ['Model S Plaid','Model 3 Performance','Model Y','Model X'],
+  'Abarth': ['595','695'],
+  'Volvo': ['XC90','Polestar'],
+  'Jeep': ['Wrangler','Grand Cherokee SRT','Grand Cherokee Trackhawk'],
+};
+/* generation / version suggestions for models where owners use codes */
+const VERSIONS = {
+  'Porsche|911': ['901','930','964','993','996.1','996.2','997.1','997.2','991.1','991.2','992.1','992.2'],
+  'Porsche|Boxster': ['986','987.1','987.2','981','718 (982)'], 'Porsche|Cayman': ['987.1','987.2','981','718 (982)'],
+  'Porsche|718': ['982'], 'Porsche|Cayenne': ['955','957','958.1','958.2','9Y0','9Y0 facelift'],
+  'Porsche|Macan': ['95B.1','95B.2','95B.3','XAB (electric)'], 'Porsche|Panamera': ['970.1','970.2','971.1','971.2','976'],
+  'Porsche|Taycan': ['J1.1','J1.2'],
+  'Ford|Mustang': ['S197','S550','S550 facelift','S650'], 'Ford|Shelby': ['S197','S550','S650'], 'Ford|Focus': ['Mk2','Mk3'],
+  'Nissan|GT-R': ['R35 (2008-2010)','R35 (2011-2016)','R35 (2017+)'], 'Nissan|Z': ['RZ34'], 'Nissan|370Z': ['Z34'], 'Nissan|350Z': ['Z33'],
+  'Toyota|GR Supra': ['A90 2.0','A90 3.0','A90 3.0 manual'], 'Toyota|Land Cruiser': ['200','300','76','79'],
+  'BMW|M3': ['E30','E36','E46','E90','E92','F80','G80','G81'], 'BMW|M4': ['F82','F83','G82','G83'], 'BMW|M2': ['F87','F87 Competition','G87'], 'BMW|M5': ['E39','E60','F10','F90','G90'],
+  'Volkswagen|Golf': ['Mk5','Mk6','Mk7','Mk7.5','Mk8','Mk8.5'], 'Volkswagen|Polo': ['6R','6C','AW'],
+  'Mercedes-Benz|C 63': ['W204','W205','W206'], 'Mercedes-Benz|G 63': ['W463','W463A'],
+  'Audi|RS3': ['8P','8V','8Y'], 'Audi|RS6': ['C5','C6','C7','C8'], 'Audi|R8': ['Gen 1','Gen 2'],
+  'Chevrolet|Corvette': ['C5','C6','C7','C8'], 'Honda|Civic': ['FD2','FK2','FK8','FL5'],
+};
+function versionsFor(make, model){ const hit = Object.keys(VERSIONS).find(k => { const [mk, md] = k.split('|'); return mk === make && (model || '').startsWith(md); }); return hit ? VERSIONS[hit] : []; }
+const opts = list => list.map(v => `<option value="${esc(v)}"></option>`).join('');
+
 /* ---------- garage ---------- */
 async function garageView(){
   await loadCars();
-  $app.innerHTML = head() + `<div class="wrap"><h2>Your garage</h2>${S.cars.map(c => `<div class="card row"><div><div style="font-weight:800;font-size:18px">${esc(carName(c))}</div>
+  $app.innerHTML = head() + `<div class="wrap"><h2>Your garage</h2>${S.cars.length ? '' : '<div class="card"><b>Welcome to the crew.</b> Add your car so your times and drives show what you drove.</div>'}${S.cars.map(c => `<div class="card row"><div><div style="font-weight:800;font-size:18px">${esc(carName(c))}</div>
     <div class="mute">${esc([c.make, c.model, c.variant, c.model_year].filter(Boolean).join(' · '))}</div></div>
-    <button class="sm ghost sp" data-del="${esc(c.id)}">Remove</button></div>`).join('') || '<p class="empty">No cars yet.</p>'}
+    <button class="sm ghost sp" data-del="${esc(c.id)}">Remove</button></div>`).join('')}
     <h2>Add a car</h2><form class="card" id="cf">
-      <div class="row"><div style="flex:1 1 140px"><label for="mk">Make</label><input id="mk" required placeholder="Porsche"></div><div style="flex:1 1 140px"><label for="md">Model</label><input id="md" required placeholder="911 Carrera"></div></div>
-      <div class="row"><div style="flex:1 1 140px"><label for="vr">Version</label><input id="vr" placeholder="991.2 GTS"></div><div style="flex:1 1 100px"><label for="yr">Year</label><input id="yr" type="number" inputmode="numeric" min="1950" max="2100"></div></div>
+      <label for="mks">Make</label><select id="mks" required><option value="">Choose a make</option>${Object.keys(MAKES).sort().map(m => `<option>${esc(m)}</option>`).join('')}<option value="__other">Other…</option></select>
+      <input id="mk" class="hidden" placeholder="Type the make" style="margin-top:8px">
+      <label for="md">Model</label><input id="md" required list="mdl" placeholder="Pick or type" autocomplete="off"><datalist id="mdl"></datalist>
+      <div class="row"><div style="flex:1 1 140px"><label for="vr">Version or generation</label><input id="vr" list="vrl" placeholder="Optional" autocomplete="off"><datalist id="vrl"></datalist></div>
+        <div style="flex:1 1 100px"><label for="yr">Year</label><input id="yr" type="number" inputmode="numeric" min="1950" max="2100"></div></div>
       <label for="nk">Nickname (optional)</label><input id="nk">
       <p class="err" id="ce"></p><button style="width:100%">Add car</button></form></div>`;
   bindSignout();
@@ -327,9 +386,15 @@ async function garageView(){
     if (b.dataset.armed) { await sb.from('cars').delete().eq('id', b.dataset.del); garageView(); }
     else { b.dataset.armed = 1; b.textContent = 'Tap again to remove'; }
   });
+  const $mks = document.getElementById('mks'), $mk = document.getElementById('mk'), $md = document.getElementById('md'), $vr = document.getElementById('vr');
+  const makeNow = () => $mks.value === '__other' ? $mk.value.trim() : $mks.value;
+  $mks.onchange = () => { const other = $mks.value === '__other'; $mk.classList.toggle('hidden', !other); $mk.required = other; if (other) $mk.focus();
+    document.getElementById('mdl').innerHTML = opts(MAKES[$mks.value] || []); $md.value = ''; $vr.value = ''; document.getElementById('vrl').innerHTML = ''; };
+  $md.oninput = () => { document.getElementById('vrl').innerHTML = opts(versionsFor(makeNow(), $md.value.trim())); };
   document.getElementById('cf').onsubmit = async e => {
     e.preventDefault();
-    const { error } = await sb.from('cars').insert({ owner_id: S.user.id, make: mk.value.trim(), model: md.value.trim(), variant: vr.value.trim() || null,
+    if (!makeNow()) return ce.textContent = 'Choose or type a make.';
+    const { error } = await sb.from('cars').insert({ owner_id: S.user.id, make: makeNow(), model: md.value.trim(), variant: vr.value.trim() || null,
       model_year: yr.value ? +yr.value : null, nickname: nk.value.trim() || null });
     if (error) return ce.textContent = error.message; garageView();
   };
@@ -369,7 +434,9 @@ async function boot(){
   }
   S.me = me;
   if (!me || me.role === 'pending') return pendingView();
-  await loadCars(); route();
+  await loadCars();
+  if (!S.cars.length && !location.hash) location.hash = 'garage';
+  route();
 }
 let lastUid;
 sb.auth.onAuthStateChange((ev, session) => { const uid = session?.user?.id || null; if (uid !== lastUid) { lastUid = uid; boot(); } });
