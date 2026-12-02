@@ -82,6 +82,7 @@ window.MCDemo = (() => {
   function answer(st) {
     if (st.op !== 'select') {
       const row = st.payload;
+      if (st.table === 'pass_suggestions' && st.op === 'insert') { toast('Demo: suggestion not sent'); return { data: null, error: null }; }
       if (st.table === 'cars' && st.op === 'insert') { const c = { id: 'car-' + Date.now(), owner_id: ME, photo_path: null, ...row }; data.cars.push(c); toast('Demo: your car shows here, nothing is saved'); return { data: st.single ? c : [c], error: null }; }
       if (st.table === 'cars' && st.op === 'delete') { data.cars = data.cars.filter(c => c.id !== st.filters.id); return { data: null, error: null }; }
       if (st.table === 'group_drive_rsvps') {
@@ -99,6 +100,12 @@ window.MCDemo = (() => {
         : { data: data.crewCars.map((c, i) => ({ user_id: 'u' + i })), error: null };
       case 'cars': return { data: st.neq ? data.crewCars : data.cars, error: null };
       case 'segments': return { data: data.segments, error: null };
+      case 'pass_suggestions': { const tr = TRACK.slice(10, 70), sa = tr[0], fi = tr[tr.length - 1];
+        return { data: [{ id: 'ps1', club_id: CLUB.id, member_id: ME, segment_id: null, name: 'Franschhoek Pass', region: 'Franschhoek (R45)', from_place: 'Franschhoek', to_place: 'Villiersdorp',
+          both_ways: true, length_m: 16800, status: 'pending', created_at: new Date(Date.now() - 2*864e5).toISOString(), notes: 'Lovely on a weekday morning, busy on Sundays.',
+          start_a_lat: sa[0] + 0.0003, start_a_lng: sa[1] - 0.0003, start_b_lat: sa[0] - 0.0003, start_b_lng: sa[1] + 0.0003,
+          finish_a_lat: fi[0] + 0.0003, finish_a_lng: fi[1] - 0.0003, finish_b_lat: fi[0] - 0.0003, finish_b_lng: fi[1] + 0.0003,
+          track: tr, profiles: { display_name: 'Low' }, segments: null }], error: null }; }
       case 'my_segment_bests': return { data: data.bests, error: null };
       case 'segment_efforts': return { data: data.runs[st.filters.segment_id] || [], error: null };
       case 'group_drives': return { data: data.drives, error: null };
@@ -110,7 +117,7 @@ window.MCDemo = (() => {
   function from(table) {
     const st = { table, op: 'select', filters: {}, single: false, payload: null };
     const b = {
-      select() { return b; }, gte() { return b; }, lte() { return b; }, neq(k, v) { st.neq = [k, v]; return b; }, in(k, v) { st.inn = [k, v]; return b; }, order() { return b; },
+      select() { return b; }, gte() { return b; }, lte() { return b; }, neq(k, v) { st.neq = [k, v]; return b; }, in(k, v) { st.inn = [k, v]; return b; }, order() { return b; }, or() { return b; }, limit() { return b; },
       eq(k, v) { st.filters[k] = v; return b; },
       single() { st.single = true; return b; }, maybeSingle() { st.single = true; return b; },
       insert(p) { st.op = 'insert'; st.payload = Array.isArray(p) ? p[0] : p; return b; },

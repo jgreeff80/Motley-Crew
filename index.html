@@ -154,6 +154,59 @@ function bindSignout(){ const a = document.getElementById('signout'); if (a) a.o
 function haversine(a, b){ const R = 6371000, r = x => x*Math.PI/180; const dLat = r(b.lat-a.lat), dLng = r(b.lng-a.lng);
   const h = Math.sin(dLat/2)**2 + Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
 
+/* ---------- timing lines: a short line across the road; a run is start-line crossing → finish-line crossing ---------- */
+const M_LAT = 110540, mLng = lat => Math.cos(lat*Math.PI/180)*111320;
+function crossFrac(p, q, a, b){            /* where along p→q it crosses line a–b (0..1), or -1 */
+  const k = mLng(p.lat), X = o => [o.lng*k, o.lat*M_LAT];
+  const [px,py] = X(p), [qx,qy] = X(q), [ax,ay] = X(a), [bx,by] = X(b);
+  const rx = qx-px, ry = qy-py, sx = bx-ax, sy = by-ay, d = rx*sy - ry*sx; if (!d) return -1;
+  const t = ((ax-px)*sy - (ay-py)*sx)/d, u = ((ax-px)*ry - (ay-py)*rx)/d;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : -1;
+}
+const segLine = (s, w) => [{ lat: s[w+'_a_lat'], lng: s[w+'_a_lng'] }, { lat: s[w+'_b_lat'], lng: s[w+'_b_lng'] }];
+function timePasses(pts, segs){            /* pts need t (ms), lat, lng; returns one effort per start→finish */
+  const out = [];
+  for (const s of segs) {
+    if (s.start_a_lat == null || s.finish_a_lat == null) continue;
+    const st = segLine(s, 'start'), fi = segLine(s, 'finish'); let t0 = null, i0 = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i-1], q = pts[i]; if (p.t == null || q.t == null) continue;
+      let f = crossFrac(p, q, st[0], st[1]);
+      if (f >= 0) { t0 = p.t + f*(q.t - p.t); i0 = i; continue; }       /* the latest start crossing counts */
+      if (t0 == null) continue;
+      f = crossFrac(p, q, fi[0], fi[1]); if (f < 0) continue;
+      const ms = Math.round(p.t + f*(q.t - p.t) - t0);
+      if (ms >= (s.min_time_ms || 60000) && ms <= 3*3600e3) {
+        const mx = Math.max(0, ...pts.slice(i0 - 1, i + 1).map(x => x.spd || 0));
+        out.push({ segment_id: s.id, elapsed_ms: ms, recorded_at: new Date(t0).toISOString(), max_speed_kmh: mx || null,
+                   avg_speed_kmh: s.length_m ? Math.round(s.length_m / (ms/1000) * 36) / 10 : null });
+      }
+      t0 = null;
+    }
+  }
+  return out;
+}
+function lineAcross(pts, i, half = 40){   /* line square to the road at pts[i], road direction from ~30 m either side */
+  let j = i, k = i;
+  while (j > 0 && haversine(pts[j], pts[i]) < 30) j--;
+  while (k < pts.length - 1 && haversine(pts[k], pts[i]) < 30) k++;
+  const c = pts[i], kx = mLng(c.lat);
+  let e = (pts[k].lng - pts[j].lng)*kx, n = (pts[k].lat - pts[j].lat)*M_LAT; const L = Math.hypot(e, n) || 1; e /= L; n /= L;
+  return [1, -1].map(sg => ({ lat: +(c.lat + sg*half*e/M_LAT).toFixed(6), lng: +(c.lng - sg*half*n/kx).toFixed(6) }));
+}
+async function loadTrack(d){
+  try {
+    if (d.log_path) { const dl = await sb.storage.from('drive-logs').download(d.log_path); return JSON.parse(await dl.data.text()).points || []; }
+    const { data: tr } = await sb.from('drive_tracks').select('points').eq('drive_id', d.id).maybeSingle(); return tr?.points || [];
+  } catch (e) { return []; }
+}
+function darkMap(id){
+  const map = L.map(id, { zoomControl: false, attributionControl: true });
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors © CARTO' }).addTo(map);
+  return map;
+}
+const passSegsQ = () => sb.from('segments').select('*').eq('is_active', true).or(`club_id.is.null,club_id.eq.${S.club.id}`);
+
 /* ---------- tabs ---------- */
 const ICON = {
   passes:'<svg viewBox="0 0 24 24"><path d="M3 20c4-1 4-6 8-7s5-6 10-9"/><circle cx="3" cy="20" r="1.5"/><circle cx="21" cy="4" r="1.5"/></svg>',
@@ -165,7 +218,7 @@ const ICON = {
 const LABEL = { passes:'Passes', drives:'Group drives', record:'My drives', garage:'Garage', crew:'Crew' };
 function tabs(){
   const list = ['passes','drives','record','garage'].concat(isAdmin() ? ['crew'] : []);
-  let cur = location.hash.slice(1) || 'passes'; if (cur.startsWith('drive-')) cur = 'drives'; if (cur.startsWith('mydrive-')) cur = 'record';
+  let cur = location.hash.slice(1) || 'passes'; if (cur.startsWith('drive-')) cur = 'drives'; if (cur.startsWith('mydrive-')) cur = 'record'; if (cur === 'suggest') cur = 'passes';
   $tabs.style.setProperty('--n', list.length);
   $tabs.innerHTML = list.map(k => `<a href="#${k}" class="${k===cur?'cur':''}" style="position:relative">${ICON[k]}${LABEL[k]}${k === 'crew' && S.waiting ? `<span class="badge" aria-label="${S.waiting} waiting">${S.waiting}</span>` : ''}</a>`).join('');
   $tabs.classList.remove('hidden');
@@ -222,10 +275,14 @@ function pendingView(){
 
 /* ---------- passes ---------- */
 async function passesView(){
-  $app.innerHTML = head() + `<div class="wrap"><h2>The passes</h2><p class="mute">Your best time on each pass (only you see it), and where you sit in the crew.</p><div id="pl"><p class="empty">Loading…</p></div></div>`;
-  bindSignout();
+  $app.innerHTML = head() + `<div class="wrap"><h2>The passes</h2><p class="mute">Your best time on each pass (only you see it), and where you sit in the crew.</p>
+    <div id="sg"></div><div id="pl"><p class="empty">Loading…</p></div>
+    <div class="card" style="text-align:center"><p style="margin-top:0">Know a road that belongs here, or a pass with no timing lines yet?</p><button id="sugg">Suggest a pass</button>
+    <p class="mute" style="margin-bottom:0">Pick a drive where you went through it and mark where it starts and ends. A club admin checks it first.</p></div></div>`;
+  bindSignout(); document.getElementById('sugg').onclick = () => location.hash = 'suggest';
+  suggestionsList();
   const [{ data: segs }, { data: bests }] = await Promise.all([
-    sb.from('segments').select('id,name,direction,region,start_a_lat,finish_a_lat').eq('is_active', true).order('name').order('direction'),
+    passSegsQ().order('name').order('direction'),
     sb.from('my_segment_bests').select('*')
   ]);
   const mine = Object.fromEntries((bests || []).map(b => [b.segment_id, b]));
@@ -241,6 +298,119 @@ async function passesView(){
         <button class="sm ghost" data-lb="${esc(s.id)}" data-t="${esc(name+' · '+s.direction)}">Leaderboard</button>
       </div>`; }).join('')}</div>`).join('') || '<p class="empty">No passes yet.</p>';
   document.querySelectorAll('[data-lb]').forEach(b => b.onclick = () => leaderboard(b.dataset.lb, b.dataset.t));
+}
+async function suggestionsList(){
+  const el = document.getElementById('sg'); if (!el) return;
+  const { data } = await sb.from('pass_suggestions').select('*, segments(name,direction,club_id), profiles!pass_suggestions_member_id_fkey(display_name)')
+    .eq('club_id', S.club.id).order('created_at', { ascending: false });
+  const admin = isAdmin(), rows = (data || []).filter(x => admin ? (x.status === 'pending' || x.member_id === S.user.id) : x.member_id === S.user.id).slice(0, 12);
+  if (!rows.length || !document.getElementById('sg')) return;
+  const title = x => x.segment_id ? `${x.segments?.name || x.name} · new lines (${x.segments?.direction || ''})` : `${x.name} · ${x.from_place} → ${x.to_place}`;
+  const pill = x => x.status === 'approved' ? '<span class="pill">Live</span>' : x.status === 'declined' ? '<span class="pill">Not used</span>' : '<span class="pill red">Waiting</span>';
+  el.innerHTML = `<h3 class="rye" style="font-size:20px;margin:6px 0;color:var(--red2)">${admin ? 'Suggested passes' : 'Your suggestions'}</h3>` + rows.map(x => {
+    const canReview = admin && x.status === 'pending' && !(x.segment_id && x.segments?.club_id == null && !S.me?.is_owner);
+    return `<div class="card"><div class="row"><b>${esc(title(x))}</b><span class="sp">${pill(x)}</span></div>
+      <div class="mute">${admin ? esc(x.profiles?.display_name || 'A member') + ' · ' : ''}${fmtDate(x.created_at)}${x.length_m ? ' · ' + (x.length_m/1000).toFixed(1) + ' km' : ''}${x.both_ways ? ' · both ways' : ''}${x.region ? ' · ' + esc(x.region) : ''}</div>
+      ${x.notes ? `<p style="white-space:pre-line">${esc(x.notes)}</p>` : ''}
+      ${admin && x.status === 'pending' ? `<div id="sm-${esc(x.id)}" style="height:220px;border-radius:12px;background:#0f0f0f;border:1px solid var(--line);margin:10px 0"></div>` : ''}
+      ${canReview ? `<div class="row"><button class="sm" data-ap="${esc(x.id)}">Approve</button><button class="sm ghost" data-dn="${esc(x.id)}">Decline</button></div>`
+        : admin && x.status === 'pending' ? '<p class="mute">This pass is shared by every club, so the platform owner approves new lines for it.</p>'
+        : x.status === 'pending' ? `<button class="sm ghost" data-wd="${esc(x.id)}">Withdraw</button>` : ''}<p class="err" id="se-${esc(x.id)}"></p></div>`; }).join('');
+  if (admin && window.L) rows.filter(x => x.status === 'pending').forEach(x => {
+    const tr = (x.track || []).map(([a, b]) => [a, b]); if (tr.length < 2) return;
+    const map = darkMap('sm-' + x.id), ln = L.polyline(tr, { color: '#e0303f', weight: 4 }).addTo(map);
+    L.polyline(segLine(x, 'start').map(o => [o.lat, o.lng]), { color: '#3c3', weight: 5 }).addTo(map);
+    L.polyline(segLine(x, 'finish').map(o => [o.lat, o.lng]), { color: '#fff', weight: 5 }).addTo(map);
+    map.fitBounds(ln.getBounds(), { padding: [16, 16] });
+  });
+  const review = async (b, ok) => { b.disabled = true;
+    const { data: r, error } = await sb.rpc('review_pass_suggestion', { p_id: b.dataset.ap || b.dataset.dn, p_approve: ok });
+    if (error || !r?.ok) { b.disabled = false; document.getElementById('se-' + (b.dataset.ap || b.dataset.dn)).textContent = 'Couldn’t save that: ' + (error?.message || r?.error); return; }
+    passesView(); };
+  el.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => review(b, true));
+  el.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to decline'; return; } review(b, false); });
+  el.querySelectorAll('[data-wd]').forEach(b => b.onclick = async () => { b.disabled = true; await sb.from('pass_suggestions').delete().eq('id', b.dataset.wd); passesView(); });
+}
+function parseGpx(text){
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  return [...doc.querySelectorAll('trkpt, rtept')].map(n => ({ lat: +n.getAttribute('lat'), lng: +n.getAttribute('lon'), t: Date.parse(n.querySelector('time')?.textContent || '') || null }))
+    .filter(p => isFinite(p.lat) && isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180);
+}
+async function suggestView(){
+  $app.innerHTML = head() + `<div class="wrap"><p><a href="#passes">← Passes</a></p><h2>Suggest a pass</h2>
+    <p class="mute">Choose a drive where you went through the pass, then slide the green start and white finish to where the pass begins and ends. The app draws each line square across the road. A club admin checks it before it goes live.</p>
+    <label for="sp">Which pass</label><select id="sp"><option value="new">A new pass</option></select>
+    <div id="newf"><label for="snm">Name of the pass or road</label><input id="snm" maxlength="80" placeholder="e.g. Franschhoek Pass">
+      <label for="srg">Area (optional)</label><input id="srg" maxlength="80" placeholder="e.g. Franschhoek (R45)">
+      <div class="row" style="gap:10px"><div style="flex:1"><label for="sfr">From</label><input id="sfr" maxlength="60" placeholder="Franschhoek"></div>
+      <div style="flex:1"><label for="sto">To</label><input id="sto" maxlength="60" placeholder="Villiersdorp"></div></div></div>
+    <div id="oldf" class="hidden"><label for="sdir">Which way did you drive it?</label><select id="sdir"></select></div>
+    <label for="sdr">Your drive</label><select id="sdr"><option value="">Choose a drive</option><option value="gpx">Upload a GPX file…</option></select>
+    <input type="file" id="sgpx" accept=".gpx,application/gpx+xml" class="hidden">
+    <p class="mute" id="sinfo"></p>
+    <div id="smap" class="hidden" style="height:320px;border-radius:14px;background:#0f0f0f;border:1px solid var(--line);margin:12px 0"></div>
+    <div id="ssl" class="hidden"><label for="rs">Start <span class="mute">(green)</span></label><input type="range" id="rs" min="0" value="0" style="width:100%">
+      <label for="rf2">Finish <span class="mute">(white)</span></label><input type="range" id="rf2" min="0" value="0" style="width:100%"><p id="slen" class="mute"></p></div>
+    <label class="row" style="gap:8px;justify-content:flex-start"><input type="checkbox" id="sbw" checked style="width:auto"> Time it both ways</label>
+    <label for="snt">Anything the admin should know (optional)</label><textarea id="snt" maxlength="500" rows="3"></textarea>
+    <button id="ssub" disabled>Send for approval</button><p class="err" id="serr"></p></div>`;
+  bindSignout();
+  const [{ data: segs }, { data: drives }] = await Promise.all([passSegsQ().order('name').order('direction'),
+    sb.from('drives').select('id,started_at,distance_m,log_path,source, group_drives(title)').eq('member_id', S.user.id).order('started_at', { ascending: false }).limit(40)]);
+  const byName = {}; (segs || []).forEach(x => (byName[x.name] ||= []).push(x));
+  const $sp = document.getElementById('sp'), $sdr = document.getElementById('sdr'), $map = document.getElementById('smap');
+  $sp.innerHTML += Object.keys(byName).map(n => `<option value="${esc(n)}">${esc(n)}: better timing lines</option>`).join('');
+  $sdr.innerHTML = '<option value="">Choose a drive</option>' + (drives || []).map(d => `<option value="${esc(d.id)}">${esc(d.group_drives?.title || fmtDate(d.started_at))} · ${((d.distance_m||0)/1000).toFixed(0)} km${d.source === 'gauge' ? ' · gauge' : ''}</option>`).join('') + '<option value="gpx">Upload a GPX file…</option>';
+  $sp.onchange = () => { const nw = $sp.value === 'new'; document.getElementById('newf').classList.toggle('hidden', !nw); document.getElementById('oldf').classList.toggle('hidden', nw);
+    if (!nw) document.getElementById('sdir').innerHTML = byName[$sp.value].map(x => `<option value="${esc(x.id)}">${esc(x.direction)}</option>`).join(''); };
+  let pts = [], map = null, layers = [];
+  const $rs = document.getElementById('rs'), $rf = document.getElementById('rf2');
+  const draw = () => {
+    let a = +$rs.value, b = +$rf.value; layers.forEach(l => l.remove()); layers = [];
+    const ok = b - a >= 2; let len = 0; for (let i = a + 1; i <= b; i++) len += haversine(pts[i-1], pts[i]);
+    if (ok) layers.push(L.polyline(pts.slice(a, b + 1).map(p => [p.lat, p.lng]), { color: '#e0303f', weight: 5 }).addTo(map));
+    layers.push(L.polyline(lineAcross(pts, a).map(o => [o.lat, o.lng]), { color: '#3c3', weight: 6 }).addTo(map));
+    layers.push(L.polyline(lineAcross(pts, b).map(o => [o.lat, o.lng]), { color: '#fff', weight: 6 }).addTo(map));
+    document.getElementById('slen').textContent = ok ? `${(len/1000).toFixed(1)} km between the lines` : 'Move the finish past the start.';
+    document.getElementById('ssub').disabled = !ok || len < 200; return len;
+  };
+  const show = raw => {
+    pts = raw.filter(p => p.lat != null && p.lng != null && (p.acc == null || p.acc <= 50));
+    const info = document.getElementById('sinfo');
+    if (pts.length < 10) { info.textContent = 'Not enough GPS points on that drive to mark a pass.'; $map.classList.add('hidden'); document.getElementById('ssl').classList.add('hidden'); return; }
+    info.textContent = ''; $map.classList.remove('hidden'); document.getElementById('ssl').classList.remove('hidden');
+    if (!window.L) return info.textContent = 'The map didn’t load. Check your signal and try again.';
+    if (!map) map = darkMap('smap'); layers.forEach(l => l.remove()); layers = [];
+    map.eachLayer(l => { if (l instanceof L.Polyline) l.remove(); });
+    const all = L.polyline(pts.map(p => [p.lat, p.lng]), { color: '#666', weight: 3 }).addTo(map); map.fitBounds(all.getBounds(), { padding: [16, 16] });
+    $rs.max = $rf.max = pts.length - 1; $rs.value = Math.round(pts.length*0.05); $rf.value = Math.round(pts.length*0.95); draw();
+  };
+  $rs.oninput = $rf.oninput = draw;
+  $sdr.onchange = async () => {
+    if ($sdr.value === 'gpx') return document.getElementById('sgpx').click();
+    const d = (drives || []).find(x => x.id === $sdr.value); if (!d) return;
+    document.getElementById('sinfo').textContent = 'Loading the route…'; show(await loadTrack(d));
+  };
+  document.getElementById('sgpx').onchange = async e => { const f = e.target.files[0]; if (!f) return;
+    if (f.size > 15e6) return document.getElementById('sinfo').textContent = 'That file is too big (15 MB max).';
+    show(parseGpx(await f.text())); };
+  document.getElementById('ssub').onclick = async () => {
+    const err = document.getElementById('serr'), nw = $sp.value === 'new'; err.textContent = '';
+    const v = id => document.getElementById(id).value.trim();
+    if (nw && (!v('snm') || !v('sfr') || !v('sto'))) return err.textContent = 'Give the pass a name, and where it starts and ends.';
+    const a = +$rs.value, b = +$rf.value, len = draw(), st = lineAcross(pts, a), fi = lineAcross(pts, b);
+    const slice = pts.slice(a, b + 1), step = Math.max(1, Math.ceil(slice.length / 300));
+    const track = slice.filter((_, i) => i % step === 0 || i === slice.length - 1).map(p => [+p.lat.toFixed(5), +p.lng.toFixed(5)]);
+    const btn = document.getElementById('ssub'); btn.disabled = true;
+    const { error } = await sb.from('pass_suggestions').insert({ club_id: S.club.id, member_id: S.user.id,
+      segment_id: nw ? null : document.getElementById('sdir').value, name: nw ? v('snm') : $sp.value, region: nw ? (v('srg') || null) : null,
+      from_place: nw ? v('sfr') : null, to_place: nw ? v('sto') : null, both_ways: document.getElementById('sbw').checked, length_m: Math.round(len),
+      start_a_lat: st[0].lat, start_a_lng: st[0].lng, start_b_lat: st[1].lat, start_b_lng: st[1].lng,
+      finish_a_lat: fi[0].lat, finish_a_lng: fi[0].lng, finish_b_lat: fi[1].lat, finish_b_lng: fi[1].lng, track, notes: v('snt') || null });
+    if (error) { btn.disabled = false; return err.textContent = 'Couldn’t send it: ' + error.message; }
+    $app.innerHTML = head() + `<div class="wrap"><div class="card" style="text-align:center"><h2 style="margin-top:0">Sent to the admins</h2><p>They’ll check the lines on the map. Once approved, the pass is timed on every drive through it.</p><a href="#passes">Back to the passes</a></div></div>`;
+    bindSignout();
+  };
 }
 async function leaderboard(id, title){
   $app.innerHTML = head() + `<div class="wrap"><p><a href="#passes">← Passes</a></p><h2>${esc(title)}</h2><div id="lb"><p class="empty">Loading…</p></div><div id="mr"></div></div>`;
@@ -626,11 +796,7 @@ async function myDriveView(id){
   };
   const $m = document.getElementById('map');
   if (!window.L) { $m.outerHTML = '<p class="mute">No route map for this drive.</p>'; return; }
-  let raw = [];
-  try {
-    if (d.log_path) { const dl = await sb.storage.from('drive-logs').download(d.log_path); raw = JSON.parse(await dl.data.text()).points || []; }
-    else { const { data: tr } = await sb.from('drive_tracks').select('points').eq('drive_id', d.id).maybeSingle(); raw = tr?.points || []; }
-  } catch (e) {}
+  const raw = await loadTrack(d);
   const pts = raw.filter(p => p.acc == null || p.acc <= 50).map(p => [p.lat, p.lng]);
   if (!document.getElementById('map')) return;
   if (pts.length < 2) { $m.outerHTML = '<p class="mute">Not enough GPS points to draw this route.</p>'; return; }
@@ -707,7 +873,15 @@ function stopRec(){
       peak_corner_g: hadG ? Math.min(1.5, +Math.max(pk.left, pk.right).toFixed(2)) : null });
     if (error) { sv.disabled = false; return se.textContent = error.message; }
     S.rec = null;
-    $app.innerHTML = head() + `<div class="wrap"><div class="card" style="text-align:center"><h2 style="margin-top:0">Drive saved</h2><p>${(r.dist/1000).toFixed(1)} km in ${fmtDur((r.end-r.start)/1000)}.</p><a href="#mydrive-${esc(id)}">See the route</a></div></div>`;
+    let timed = [];
+    try {
+      const { data: segs } = await passSegsQ();
+      const good = r.pts.filter(p => p.acc == null || p.acc <= 50), runs = timePasses(good, segs || []), car = document.getElementById('sc')?.value || r.car_id;
+      if (runs.length) { const { error: e2 } = await sb.from('segment_efforts').insert(runs.map(x => ({ ...x, member_id: S.user.id, car_id: car || null, drive_id: id })));
+        if (!e2) timed = runs.map(x => (segs || []).find(s => s.id === x.segment_id)).filter(Boolean); }
+    } catch (e) {}
+    $app.innerHTML = head() + `<div class="wrap"><div class="card" style="text-align:center"><h2 style="margin-top:0">Drive saved</h2><p>${(r.dist/1000).toFixed(1)} km in ${fmtDur((r.end-r.start)/1000)}.</p>
+      ${timed.length ? `<p>Timed through ${timed.map(s => `<b>${esc(s.name)}</b> (${esc(s.direction)})`).join(', ')}. Your time is under <a href="#passes">Passes</a>.</p>` : ''}<a href="#mydrive-${esc(id)}">See the route</a></div></div>`;
     bindSignout();
   };
 }
@@ -901,7 +1075,7 @@ async function crewView(){
 }
 
 /* ---------- routing ---------- */
-const VIEWS = { passes: passesView, drives: drivesView, record: recordView, garage: garageView, crew: crewView };
+const VIEWS = { suggest: suggestView, passes: passesView, drives: drivesView, record: recordView, garage: garageView, crew: crewView };
 function route(){
   if (!S.me || !(S.role === 'member' || isAdmin())) return;
   let k = location.hash.slice(1);
