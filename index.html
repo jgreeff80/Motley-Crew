@@ -33,6 +33,10 @@ a{color:var(--red2)}
 .wrap{max-width:720px;margin:0 auto;padding:0 max(4vw,16px)}
 header.top{display:flex;align-items:center;gap:14px;padding:calc(14px + env(safe-area-inset-top)) max(4vw,16px) 14px;
   border-bottom:3px solid var(--red);background:#000;position:sticky;top:0;z-index:5}
+#splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#050505;transition:opacity .7s ease}
+#splash img{width:min(70vw,320px);aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 6px #000,0 0 0 8px var(--sp,#bf1e2e);animation:spin .9s ease both;transition:opacity .3s}
+#splash.out{opacity:0;pointer-events:none}
+@keyframes spin{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
 header.top img{width:48px;height:48px;border-radius:50%}
 header.top .who{margin-left:auto;font-size:13px;color:var(--mute);text-align:right}
 .hero{display:grid;place-items:center;text-align:center;padding:28px 0 8px}
@@ -134,6 +138,13 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><img id="splashImg" alt=""></div>
+<script>/* start-up splash: the club's badge, then fade into the app */
+(() => { let l = null, a = null; try { l = localStorage.getItem('mc_logo'); a = localStorage.getItem('mc_accent'); } catch (e) {}
+  const q = new URLSearchParams(location.search).get('club'); if (q && q !== (() => { try { return localStorage.getItem('mc_club'); } catch (e) { return null; } })()) l = null;
+  const i = document.getElementById('splashImg'); if (l) i.src = l; else i.style.opacity = 0;
+  if (a) document.getElementById('splash').style.setProperty('--sp', a); window.SPLASH_T = Date.now(); })();
+</script>
 <div id="app"><div class="hero"><p class="mute">Starting up…</p></div></div>
 <nav class="tabs hidden" id="tabs"></nav>
 <script>
@@ -168,6 +179,9 @@ async function loadClub(){
   r.setProperty('--red', data.accent); r.setProperty('--red2', lighten(data.accent, 0.18)); r.setProperty('--hfont', data.heading_font);
   if (data.heading_font === 'Michroma') r.setProperty('--hsize', '0.82');
   document.title = data.name;
+  try { localStorage.setItem('mc_logo', data.logo); localStorage.setItem('mc_accent', data.accent); } catch (e) {}
+  { const sp = document.getElementById('splash'), si = document.getElementById('splashImg');
+    if (sp && si && !si.getAttribute('src')) { sp.style.setProperty('--sp', data.accent); si.src = data.logo; si.style.opacity = ''; } }
   document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', data.short_name);
   const icon = data.logo === 'logo.jpg' ? 'apple-touch-icon.png' : data.logo.replace(/\.png$/, '-icon.png');
   document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"]').forEach(l => l.setAttribute('href', icon));
@@ -256,7 +270,7 @@ const ICON = {
 const LABEL = { passes:'Passes', drives:'Group drives', record:'My drives', garage:'Garage', crew:'Crew' };
 function tabs(){
   const list = ['passes','drives','record','garage'].concat(isAdmin() ? ['crew'] : []);
-  let cur = location.hash.slice(1) || 'passes'; if (cur.startsWith('drive-')) cur = 'drives'; if (cur.startsWith('mydrive-')) cur = 'record'; if (cur.startsWith('live-')) cur = 'drives'; if (cur === 'suggest') cur = 'passes';
+  let cur = location.hash.slice(1) || 'garage'; if (cur.startsWith('drive-')) cur = 'drives'; if (cur.startsWith('mydrive-')) cur = 'record'; if (cur.startsWith('live-')) cur = 'drives'; if (cur === 'suggest') cur = 'passes';
   $tabs.style.setProperty('--n', list.length);
   $tabs.innerHTML = list.map(k => `<a href="#${k}" class="${k===cur?'cur':''}" style="position:relative">${ICON[k]}${LABEL[k]}${k === 'crew' && S.waiting ? `<span class="badge" aria-label="${S.waiting} waiting">${S.waiting}</span>` : ''}</a>`).join('');
   $tabs.classList.remove('hidden');
@@ -269,6 +283,7 @@ async function countWaiting(){   /* admins: how many sign-ups are waiting (shown
 
 /* ---------- sign in ---------- */
 function authView(mode = 'in', msg = ''){
+  hideSplash();
   $tabs.classList.add('hidden');
   $app.innerHTML = `<div class="wrap"><div class="hero"><img src="${esc(LOGO())}" alt="${esc(S.club?.name || '')}"></div>
   <div class="card"><div class="seg" role="tablist">
@@ -299,6 +314,7 @@ function authView(mode = 'in', msg = ''){
 }
 
 function pendingView(){
+  hideSplash();
   $tabs.classList.add('hidden');
   $app.innerHTML = head() + `<div class="wrap"><div class="hero"><img src="${esc(LOGO())}" alt=""></div>
   <div class="card" style="text-align:center">${S.role === 'none'
@@ -1461,14 +1477,19 @@ async function liveView(id){
   poll(); const t = setInterval(() => { if (location.hash !== '#live-' + id) return clearInterval(t); poll(); }, 4000);
 }
 
+function hideSplash(){
+  const sp = document.getElementById('splash'); if (!sp || sp.classList.contains('out')) return;
+  setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 800); }, Math.max(0, 1600 - (Date.now() - (window.SPLASH_T || 0))));
+}
 function route(){
+  hideSplash();
   setTimeout(livePill, 0);
   if (!S.me || !(S.role === 'member' || isAdmin())) return;
   let k = location.hash.slice(1);
   if (k.startsWith('drive-')) { tabs(); window.scrollTo(0, 0); return drivesView(k.slice(6)); }
   if (k.startsWith('mydrive-')) { tabs(); window.scrollTo(0, 0); return myDriveView(k.slice(8)); }
   if (k.startsWith('live-')) { tabs(); window.scrollTo(0, 0); return liveView(k.slice(5)); }
-  if (!VIEWS[k] || (k==='crew' && !isAdmin())) k = 'passes';
+  if (!VIEWS[k] || (k==='crew' && !isAdmin())) k = 'garage';
   tabs(); VIEWS[k](); window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
@@ -1510,13 +1531,15 @@ function installHint(force){
 }
 
 async function boot(){
-  if (!S.club && !(await loadClub())) { $app.innerHTML = '<div class="wrap"><div class="card" style="text-align:center"><p>Can’t reach the club right now. Check your signal.</p><button id="rt">Try again</button></div></div>'; return document.getElementById('rt').onclick = boot; }
+  setTimeout(hideSplash, 8000);   /* never leave the splash up if something stalls */
+  if (!S.club && !(await loadClub())) { hideSplash(); $app.innerHTML = '<div class="wrap"><div class="card" style="text-align:center"><p>Can’t reach the club right now. Check your signal.</p><button id="rt">Try again</button></div></div>'; return document.getElementById('rt').onclick = boot; }
   setTimeout(() => installHint(new URLSearchParams(location.search).has('install')), 1200);
   const { data: { session } } = await sb.auth.getSession();
   S.user = session?.user || null;
   if (!S.user) { S.me = null; return authView(); }
   const { data: me, error } = await sb.from('profiles').select('*').eq('id', S.user.id).single();
   if (error && error.code !== 'PGRST116') {
+    hideSplash();
     $tabs.classList.add('hidden');
     $app.innerHTML = `<div class="wrap"><div class="hero"><img src="${esc(LOGO())}" alt=""></div><div class="card" style="text-align:center"><p>Can’t reach the club right now. Check your signal.</p><button id="rt">Try again</button></div></div>`;
     return document.getElementById('rt').onclick = boot;
@@ -1534,7 +1557,7 @@ async function boot(){
   else S.clubs = (mem || []).filter(m => m.role === 'member' || m.role === 'admin').map(m => m.clubs).filter(Boolean);
   if (!me || !(S.role === 'member' || isAdmin())) return pendingView();
   await loadCars();
-  if (!S.cars.length && !location.hash) location.hash = 'garage';
+  if (!location.hash) history.replaceState(null, '', location.pathname + location.search + '#garage');   /* Garage is the landing page */
   route(); liveResume();
   if (DEMO && !S.tour) { S.tour = 1; MCDemo.tour(S.club); }
   if (isAdmin() && !S.waitT) { countWaiting(); S.waitT = setInterval(countWaiting, 60000); }
