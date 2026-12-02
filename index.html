@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Motley Crew">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest-motley-crew.webmanifest">
 <title>Motley Crew Car Club</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -100,6 +101,16 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 @media (prefers-reduced-motion:no-preference){.rec-dot{animation:pulse 1.2s infinite}}
 @keyframes pulse{50%{opacity:.25}}
 .rec-dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--red2);margin-right:6px}
+/* first open in a browser: how to put the club on the home screen */
+.a2hs{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.66);display:flex;align-items:flex-end;justify-content:center}
+.a2hs .sheet{width:min(100%,520px);background:#121212;border-top:3px solid var(--red);border-radius:18px 18px 0 0;
+  padding:22px max(5vw,20px) calc(20px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.6)}
+.a2hs .top{display:flex;gap:14px;align-items:center;margin-bottom:10px}
+.a2hs .top img{width:64px;height:64px;border-radius:14px;flex:none;box-shadow:0 0 0 2px var(--red)}
+.a2hs h3{font-family:var(--hfont,Rye),Georgia,serif;font-weight:400;font-size:calc(22px * var(--hsize,1));line-height:1.1;margin:0;color:var(--ink)}
+.a2hs ol{margin:12px 0 16px;padding-left:1.4em}.a2hs li{margin:8px 0}
+.a2hs .ico{display:inline-grid;place-items:center;vertical-align:-6px;width:26px;height:26px;border:1px solid #555;border-radius:7px;margin:0 2px}
+.a2hs .row{display:flex;gap:10px}.a2hs .row button{flex:1}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="demo.js"></script>
@@ -142,6 +153,7 @@ async function loadClub(){
   document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', data.short_name);
   const icon = data.logo === 'logo.jpg' ? 'apple-touch-icon.png' : data.logo.replace(/\.png$/, '-icon.png');
   document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"]').forEach(l => l.setAttribute('href', icon));
+  if (['motley-crew', 'sa-cayenne'].includes(data.slug)) document.querySelector('link[rel="manifest"]')?.setAttribute('href', 'manifest-' + data.slug + '.webmanifest');
   return true;
 }
 
@@ -1320,8 +1332,45 @@ function route(){
 }
 window.addEventListener('hashchange', route);
 
+/* ---------- first open: put the club on the home screen ---------- */
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; document.getElementById('a2hsgo')?.classList.remove('hidden'); });
+window.addEventListener('appinstalled', () => { try { localStorage.setItem('mc_a2hs', 'done'); } catch (e) {} document.querySelector('.a2hs')?.remove(); });
+function installHint(force){
+  if (S.hinted || DEMO) return; S.hinted = true;
+  const ua = navigator.userAgent;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  if (standalone || !(ios || android)) return;
+  let seen = null; try { seen = localStorage.getItem('mc_a2hs'); } catch (e) {}
+  if (!force && (seen === 'done' || (seen && Date.now() - Number(seen) < 7 * 864e5))) return;
+  const name = esc(S.club?.short_name || 'the club');
+  const share = '<span class="ico" aria-label="Share"><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 11V1M4.5 4.5 8 1l3.5 3.5M5 7H2v10h12V7h-3"/></svg></span>';
+  const dots = '<span class="ico" aria-label="Menu"><b style="line-height:1">⋮</b></span>';
+  const inApp = /FBAN|FBAV|Instagram|Line\/|wv\)/.test(ua);
+  let steps;
+  if (ios && inApp) steps = `<li>Open this page in <b>Safari</b> (tap ••• or the compass, then <b>Open in Safari</b>).</li><li>Tap ${share} <b>Share</b>. If you can’t see it, tap <b>•••</b> first.</li><li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>`;
+  else if (ios) steps = `<li>Tap ${share} <b>Share</b> ${/CriOS/.test(ua) ? 'in the address bar' : 'at the bottom of the screen. If you can’t see it, tap <b>•••</b> first'}.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. The ${name} icon is now on your home screen.</li>`;
+  else steps = `<li>Tap ${dots} at the top right of Chrome.</li><li>Tap <b>Add to Home screen</b> (or <b>Install app</b>), then <b>Install</b> or <b>Add</b>.</li><li>The ${name} icon is now on your home screen.</li>`;
+  const d = document.createElement('div'); d.className = 'a2hs';
+  d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="a2hst">
+    <div class="top"><img src="${esc(LOGO())}" alt=""><div><h3 id="a2hst">Put ${name} on your home screen</h3><p class="mute" style="margin:4px 0 0">It opens full screen like an app, straight into the club. No app store needed.</p></div></div>
+    ${android ? `<button id="a2hsgo" class="${installEvt ? '' : 'hidden'}" style="width:100%;margin:8px 0 4px">Add to home screen</button>` : ''}
+    <ol>${steps}</ol>
+    <div class="row"><button class="ghost" id="a2hsno">Not now</button><button id="a2hsok">Done</button></div></div>`;
+  document.body.appendChild(d);
+  const close = v => { try { localStorage.setItem('mc_a2hs', v); } catch (e) {} d.remove(); };
+  d.querySelector('#a2hsno').onclick = () => close(String(Date.now()));
+  d.querySelector('#a2hsok').onclick = () => close('done');
+  d.onclick = e => { if (e.target === d) close(String(Date.now())); };
+  const go = d.querySelector('#a2hsgo');
+  if (go) go.onclick = async () => { if (!installEvt) return; installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; if (r.outcome === 'accepted') close('done'); };
+}
+
 async function boot(){
   if (!S.club && !(await loadClub())) { $app.innerHTML = '<div class="wrap"><div class="card" style="text-align:center"><p>Can’t reach the club right now. Check your signal.</p><button id="rt">Try again</button></div></div>'; return document.getElementById('rt').onclick = boot; }
+  setTimeout(() => installHint(new URLSearchParams(location.search).has('install')), 1200);
   const { data: { session } } = await sb.auth.getSession();
   S.user = session?.user || null;
   if (!S.user) { S.me = null; return authView(); }

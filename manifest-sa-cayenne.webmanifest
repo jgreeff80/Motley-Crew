@@ -1,0 +1,23 @@
+{
+  "name": "SA Custom Cayenne Club",
+  "short_name": "Cayenne Club",
+  "id": "./?club=sa-cayenne",
+  "start_url": "./?club=sa-cayenne",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050505",
+  "theme_color": "#0b0b0b",
+  "icons": [
+    {
+      "src": "clubs/sa-cayenne-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "clubs/sa-cayenne-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
