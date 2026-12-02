@@ -338,15 +338,17 @@ function parseGpx(text){
 }
 async function suggestView(){
   $app.innerHTML = head() + `<div class="wrap"><p><a href="#passes">← Passes</a></p><h2>Suggest a pass</h2>
-    <p class="mute">Choose a drive where you went through the pass, then slide the green start and white finish to where the pass begins and ends. The app draws each line square across the road. A club admin checks it before it goes live.</p>
+    <p class="mute">Choose a drive where you went through the pass (or paste a Google Maps route), then slide the green start and white finish to where the pass begins and ends. The app draws each line square across the road. A club admin checks it before it goes live.</p>
     <label for="sp">Which pass</label><select id="sp"><option value="new">A new pass</option></select>
     <div id="newf"><label for="snm">Name of the pass or road</label><input id="snm" maxlength="80" placeholder="e.g. Franschhoek Pass">
       <label for="srg">Area (optional)</label><input id="srg" maxlength="80" placeholder="e.g. Franschhoek (R45)">
       <div class="row" style="gap:10px"><div style="flex:1"><label for="sfr">From</label><input id="sfr" maxlength="60" placeholder="Franschhoek"></div>
       <div style="flex:1"><label for="sto">To</label><input id="sto" maxlength="60" placeholder="Villiersdorp"></div></div></div>
     <div id="oldf" class="hidden"><label for="sdir">Which way did you drive it?</label><select id="sdir"></select></div>
-    <label for="sdr">Your drive</label><select id="sdr"><option value="">Choose a drive</option><option value="gpx">Upload a GPX file…</option></select>
+    <label for="sdr">Route</label><select id="sdr"><option value="">Choose a drive</option></select>
     <input type="file" id="sgpx" accept=".gpx,application/gpx+xml" class="hidden">
+    <div id="slink" class="hidden"><label for="sml">Google Maps link</label><input id="sml" type="url" inputmode="url" placeholder="Paste the Share link of the route">
+      <p class="mute">In Google Maps: plan the route with Directions so it runs through the pass, tap Share, copy, paste here.</p><button class="sm" id="smlgo">Load the road</button></div>
     <p class="mute" id="sinfo"></p>
     <div id="smap" class="hidden" style="height:320px;border-radius:14px;background:#0f0f0f;border:1px solid var(--line);margin:12px 0"></div>
     <div id="ssl" class="hidden"><label for="rs">Start <span class="mute">(green)</span></label><input type="range" id="rs" min="0" value="0" style="width:100%">
@@ -360,7 +362,7 @@ async function suggestView(){
   const byName = {}; (segs || []).forEach(x => (byName[x.name] ||= []).push(x));
   const $sp = document.getElementById('sp'), $sdr = document.getElementById('sdr'), $map = document.getElementById('smap');
   $sp.innerHTML += Object.keys(byName).map(n => `<option value="${esc(n)}">${esc(n)}: better timing lines</option>`).join('');
-  $sdr.innerHTML = '<option value="">Choose a drive</option>' + (drives || []).map(d => `<option value="${esc(d.id)}">${esc(d.group_drives?.title || fmtDate(d.started_at))} · ${((d.distance_m||0)/1000).toFixed(0)} km${d.source === 'gauge' ? ' · gauge' : ''}</option>`).join('') + '<option value="gpx">Upload a GPX file…</option>';
+  $sdr.innerHTML = '<option value="">Choose a drive</option>' + (drives || []).map(d => `<option value="${esc(d.id)}">${esc(d.group_drives?.title || fmtDate(d.started_at))} · ${((d.distance_m||0)/1000).toFixed(0)} km${d.source === 'gauge' ? ' · gauge' : ''}</option>`).join('') + '<option value="maps">Paste a Google Maps link…</option><option value="gpx">Upload a GPX file…</option>';
   $sp.onchange = () => { const nw = $sp.value === 'new'; document.getElementById('newf').classList.toggle('hidden', !nw); document.getElementById('oldf').classList.toggle('hidden', nw);
     if (!nw) document.getElementById('sdir').innerHTML = byName[$sp.value].map(x => `<option value="${esc(x.id)}">${esc(x.direction)}</option>`).join(''); };
   let pts = [], map = null, layers = [];
@@ -387,9 +389,20 @@ async function suggestView(){
   };
   $rs.oninput = $rf.oninput = draw;
   $sdr.onchange = async () => {
+    document.getElementById('slink').classList.toggle('hidden', $sdr.value !== 'maps');
+    if ($sdr.value === 'maps') return document.getElementById('sml').focus();
     if ($sdr.value === 'gpx') return document.getElementById('sgpx').click();
     const d = (drives || []).find(x => x.id === $sdr.value); if (!d) return;
     document.getElementById('sinfo').textContent = 'Loading the route…'; show(await loadTrack(d));
+  };
+  document.getElementById('smlgo').onclick = async () => {
+    const info = document.getElementById('sinfo'), raw = document.getElementById('sml').value.trim(); if (!raw) return;
+    info.textContent = 'Reading the link…';
+    const { stops, error } = await mapsStops(raw);
+    if (error) return info.textContent = error === 'open' ? 'Couldn’t open that link. Check it and try again.' : error;
+    info.textContent = 'Finding the road…';
+    try { show(await routeRoad(stops)); if (document.getElementById('sinfo').textContent === '') document.getElementById('sinfo').textContent = 'Check that the red line follows the road you mean; Google can pick a different way.'; }
+    catch (e) { info.textContent = e.message || 'Couldn’t find the road. Try again.'; }
   };
   document.getElementById('sgpx').onchange = async e => { const f = e.target.files[0]; if (!f) return;
     if (f.size > 15e6) return document.getElementById('sinfo').textContent = 'That file is too big (15 MB max).';
@@ -464,6 +477,40 @@ function parseMapsUrl(raw){
     if (!stops.length) { const at = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(u.pathname); if (at) add(`${at[1]},${at[2]}`); }
   }
   return stops;
+}
+async function mapsStops(raw){        /* a Google Maps link (short or long) → its stops */
+  let full = raw;
+  try {
+    const h = new URL(raw).hostname;
+    if (!/(^|\.)google\.|goo\.gl$/i.test(h)) return { error: 'That isn’t a Google Maps link.' };
+    if (/goo\.gl$/i.test(h)) {
+      const { data, error } = await sb.functions.invoke('resolve-maps-link', { body: { url: raw } });
+      if (error || !data?.url) return { error: 'open' };
+      full = data.url;
+    }
+  } catch (e) { return { error: 'That isn’t a link.' }; }
+  const stops = parseMapsUrl(full);
+  if (!stops.length) return { error: 'Couldn’t find stops in that link. Make sure it’s a route (Directions), then share again.' };
+  return { stops };
+}
+async function routeRoad(stops){      /* stops → the road between them, points every ~25 m (OpenStreetMap routing) */
+  for (const st of stops) if (st.lat == null) {   /* a stop given only by name: look it up once */
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=za&q=' + encodeURIComponent(st.name)).then(x => x.json()).catch(() => []);
+    if (!r[0]) throw new Error(`Couldn’t place “${shortName(st.name)}” on the map.`);
+    st.lat = +r[0].lat; st.lng = +r[0].lon; await new Promise(z => setTimeout(z, 1100));
+  }
+  if (stops.length < 2) throw new Error('The link needs a start and an end: share a route (Directions), not a single place.');
+  const via = stops.slice(0, 25).map(st => `${st.lng.toFixed(6)},${st.lat.toFixed(6)}`).join(';');
+  const j = await fetch(`https://router.project-osrm.org/route/v1/driving/${via}?overview=full&geometries=geojson`).then(x => x.json());
+  const line = j?.routes?.[0]?.geometry?.coordinates; if (!line?.length) throw new Error('Couldn’t find a road along that route.');
+  const out = [];
+  for (let i = 0; i < line.length; i++) {
+    const p = { lat: line[i][1], lng: line[i][0] };
+    if (out.length) { const q = out[out.length - 1], n = Math.floor(haversine(q, p) / 25);
+      for (let k = 1; k < n; k++) out.push({ lat: q.lat + (p.lat - q.lat)*k/n, lng: q.lng + (p.lng - q.lng)*k/n }); }
+    out.push(p);
+  }
+  return out;
 }
 function endOf(stop){
   for (const e of ENDS) {
@@ -611,18 +658,8 @@ async function planDrive(){
   const $ml = document.getElementById('ml'), $me = document.getElementById('me');
   const readLink = async () => {
     const raw = $ml.value.trim(); if (!raw) return; $me.textContent = 'Reading the route…'; document.getElementById('ms').innerHTML = '';
-    let full = raw;
-    try {
-      const h = new URL(raw).hostname;
-      if (!/(^|\.)google\.|goo\.gl$/i.test(h)) return $me.textContent = 'That isn’t a Google Maps link.';
-      if (/goo\.gl$/i.test(h)) {
-        const { data, error } = await sb.functions.invoke('resolve-maps-link', { body: { url: raw } });
-        if (error || !data?.url) return $me.textContent = 'Couldn’t open that link. Check it, or fill the drive in by hand.';
-        full = data.url;
-      }
-    } catch (e) { return $me.textContent = 'That isn’t a link.'; }
-    const stops = parseMapsUrl(full);
-    if (!stops.length) return $me.textContent = 'Couldn’t find stops in that link. Make sure it’s a route (Directions), then share again.';
+    const { stops, error: le } = await mapsStops(raw);
+    if (le) return $me.textContent = le === 'open' ? 'Couldn’t open that link. Check it, or fill the drive in by hand.' : le;
     S.route = { url: raw, stops };
     const first = stops[0], last = stops[stops.length - 1], found = passesOn(stops);
     if (!t.value.trim()) t.value = stops.length > 1 ? `Run to ${shortName(last.name)}` : shortName(first.name);
