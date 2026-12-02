@@ -83,6 +83,7 @@ tr.me td{color:#fff;font-weight:700}
 .rec-dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--red2);margin-right:6px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="demo.js"></script>
 </head>
 <body>
 <div id="app"><div class="hero"><img src="logo.jpg" alt="Motley Crew Car Club, Cape Town"><p class="mute">Starting up…</p></div></div>
@@ -91,7 +92,8 @@ tr.me td{color:#fff;font-weight:700}
 {
 const SB_URL = 'https://bmwruwqdzsqjeovekwfq.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJtd3J1d3FkenNxamVvdmVrd2ZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxOTk4NTAsImV4cCI6MjExMTc3NTg1MH0.DokyRv3JGBXJVLUNdJd7Ejf80XvvMt3HXDF9bFKfxdI';
-const sb = supabase.createClient(SB_URL, SB_KEY);
+const DEMO = new URLSearchParams(location.search).has('demo');
+const sb = DEMO ? MCDemo.client() : supabase.createClient(SB_URL, SB_KEY);
 const $app = document.getElementById('app'), $tabs = document.getElementById('tabs');
 const S = { user: null, me: null, cars: [], rec: null };
 
@@ -137,7 +139,7 @@ function authView(mode = 'in', msg = ''){
     <label for="pw">Password</label><input id="pw" type="password" minlength="8" autocomplete="${mode==='up'?'new-password':'current-password'}" required>
     <p class="err" id="ae">${esc(msg)}</p>
     <button style="width:100%">${mode==='up' ? 'Create account' : 'Sign in'}</button>
-  </form></div></div>`;
+  </form></div><p style="text-align:center"><a href="${location.pathname}?demo#passes">New here? See how the app works first</a></p></div>`;
   document.getElementById('mIn').onclick = () => authView('in');
   document.getElementById('mUp').onclick = () => authView('up');
   document.getElementById('af').onsubmit = async e => {
@@ -655,6 +657,7 @@ async function boot(){
   await loadCars();
   if (!S.cars.length && !location.hash) location.hash = 'garage';
   route();
+  if (DEMO && !S.tour) { S.tour = 1; MCDemo.tour(); }
 }
 let lastUid;
 sb.auth.onAuthStateChange((ev, session) => { const uid = session?.user?.id || null; if (uid !== lastUid) { lastUid = uid; boot(); } });

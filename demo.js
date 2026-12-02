@@ -1,0 +1,161 @@
+/* Motley Crew demo: the real app running on sample data, with a guided tour.
+   Open the app with ?demo (…/Motley-Crew/?demo). Nothing here talks to the club database. */
+window.MCDemo = (() => {
+  const ME = 'demo-me';
+  const REAL = location.origin + location.pathname;
+  const days = n => new Date(Date.now() + n * 864e5).toISOString();
+  const at = (n, h, m = 0) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, m, 0, 0); return d.toISOString(); };
+
+  const data = {
+    me: { id: ME, display_name: 'You (demo)', role: 'member' },
+    cars: [{ id: 'car-1', owner_id: ME, make: 'Porsche', model: '911 Carrera S', variant: '997.2', model_year: 2011, nickname: null, photo_path: null }],
+    segments: [
+      { id: 's1', name: 'Bainskloof Pass', direction: 'Wellington → Wolseley', region: 'Boland (R301/R303)', start_a_lat: 1, finish_a_lat: 1 },
+      { id: 's2', name: 'Bainskloof Pass', direction: 'Wolseley → Wellington', region: 'Boland (R301/R303)', start_a_lat: null, finish_a_lat: null },
+      { id: 's3', name: 'Clarence Drive', direction: "Gordon's Bay → Rooi-Els", region: 'Overberg coast (R44)', start_a_lat: 1, finish_a_lat: 1 },
+      { id: 's4', name: 'Clarence Drive', direction: "Rooi-Els → Gordon's Bay", region: 'Overberg coast (R44)', start_a_lat: 1, finish_a_lat: 1 },
+      { id: 's5', name: 'Du Toitskloof Pass', direction: 'Paarl → Rawsonville', region: 'Boland (old N1 pass)', start_a_lat: null, finish_a_lat: null },
+      { id: 's6', name: 'Du Toitskloof Pass', direction: 'Rawsonville → Paarl', region: 'Boland (old N1 pass)', start_a_lat: null, finish_a_lat: null }
+    ],
+    bests: [
+      { segment_id: 's3', elapsed_ms: 1102340, attempts: 3, car_model: '911 Carrera S', car_nickname: null },
+      { segment_id: 's1', elapsed_ms: 791880, attempts: 1, car_model: '911 Carrera S', car_nickname: null }
+    ],
+    runs: {
+      s3: [{ elapsed_ms: 1102340, recorded_at: days(-3), car_id: 'car-1' }, { elapsed_ms: 1131020, recorded_at: days(-17), car_id: 'car-1' }, { elapsed_ms: 1164500, recorded_at: days(-31), car_id: 'car-1' }],
+      s1: [{ elapsed_ms: 791880, recorded_at: days(-17), car_id: 'car-1' }]
+    },
+    board: {
+      s3: [['Pieter', '911 GT3'], ['Marco', 'BMW M4'], ['You (demo)', '911 Carrera S', true], ['Ryan', 'Mustang GT'], ['Sam', 'GR Supra']],
+      s4: [['Marco', 'BMW M4'], ['Pieter', '911 GT3']],
+      s1: [['Sam', 'GR Supra'], ['You (demo)', '911 Carrera S', true], ['Anton', 'Audi R8']]
+    },
+    drives: [
+      { id: 'd-next', title: 'Bainskloof breakfast run', starts_at: at(10, 7, 30), meet_point: 'Engen, Wellington', description: 'Route: Wellington → Bainskloof Pass → Wolseley → breakfast at Ceres',
+        route_url: 'https://www.google.com/maps/dir/Wellington/Wolseley/Ceres', organiser: { display_name: 'Low' },
+        group_drive_rsvps: [{ member_id: 'p', status: 'going', profiles: { display_name: 'Pieter' } }, { member_id: 'm', status: 'going', profiles: { display_name: 'Marco' } }, { member_id: 'l', status: 'going', profiles: { display_name: 'Low' } }, { member_id: 's', status: 'maybe', profiles: { display_name: 'Sam' } }],
+        group_drive_segments: [{ position: 1, segments: { name: 'Bainskloof Pass', direction: 'Wellington → Wolseley' } }], group_drive_awards: [] },
+      { id: 'd-last', title: 'Sunday run to Kleinmond', starts_at: at(-3, 8), meet_point: "Engen, Gordon's Bay", description: "Route: Gordon's Bay → Clarence Drive → Kleinmond",
+        route_url: "https://www.google.com/maps/dir/Gordon's+Bay/Kleinmond", organiser: { display_name: 'Johan Greeff' },
+        group_drive_rsvps: [{ member_id: ME, status: 'going', profiles: { display_name: 'You (demo)' } }, { member_id: 'p', status: 'going', profiles: { display_name: 'Pieter' } }, { member_id: 'm', status: 'going', profiles: { display_name: 'Marco' } }, { member_id: 'r', status: 'going', profiles: { display_name: 'Ryan' } }],
+        group_drive_segments: [{ position: 1, segments: { name: 'Clarence Drive', direction: "Gordon's Bay → Rooi-Els" } }],
+        group_drive_awards: [
+          { award: 'smoothest', winner_name: 'You (demo)', car: '911 Carrera S', note: 'Not a drop of coffee spilled' },
+          { award: 'most_consistent', winner_name: 'Marco', car: 'BMW M4', note: null },
+          { award: 'hardest_braking', winner_name: 'Pieter', car: '911 GT3', note: 'Kogel Bay hairpin, legendary' },
+          { award: 'slowest', winner_name: 'Ryan', car: 'Mustang GT', note: 'Stopped for every photo' }
+        ] }
+    ]
+  };
+
+  let toastT;
+  function toast(msg) {
+    let t = document.getElementById('demo-toast');
+    if (!t) { t = document.createElement('div'); t.id = 'demo-toast'; t.setAttribute('role', 'status');
+      t.style.cssText = 'position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:20;background:#f4f1ec;color:#0b0b0b;font:600 14px Archivo,sans-serif;padding:10px 16px;border-radius:999px;max-width:90vw;text-align:center';
+      document.body.appendChild(t); }
+    t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', 2600);
+  }
+
+  function answer(st) {
+    if (st.op !== 'select') {
+      const row = st.payload;
+      if (st.table === 'cars' && st.op === 'insert') { const c = { id: 'car-' + Date.now(), owner_id: ME, photo_path: null, ...row }; data.cars.push(c); toast('Demo: your car shows here, nothing is saved'); return { data: st.single ? c : [c], error: null }; }
+      if (st.table === 'cars' && st.op === 'delete') { data.cars = data.cars.filter(c => c.id !== st.filters.id); return { data: null, error: null }; }
+      if (st.table === 'group_drive_rsvps') {
+        const g = data.drives.find(d => d.id === row.group_drive_id);
+        if (g) { g.group_drive_rsvps = g.group_drive_rsvps.filter(r => r.member_id !== ME); g.group_drive_rsvps.push({ member_id: ME, status: row.status, profiles: { display_name: 'You (demo)' } }); }
+        toast({ going: 'You’re in. In the real app the crew sees it straight away.', maybe: 'Marked as maybe', not_going: 'Marked as can’t make it' }[row.status] || 'Saved');
+        return { data: null, error: null };
+      }
+      toast('Demo: nothing is saved'); return { data: st.single ? { id: 'demo-' + Date.now() } : [], error: null };
+    }
+    switch (st.table) {
+      case 'profiles': return { data: st.single ? data.me : [data.me], error: null };
+      case 'cars': return { data: data.cars, error: null };
+      case 'segments': return { data: data.segments, error: null };
+      case 'my_segment_bests': return { data: data.bests, error: null };
+      case 'segment_efforts': return { data: data.runs[st.filters.segment_id] || [], error: null };
+      case 'group_drives': return { data: data.drives, error: null };
+      default: return { data: [], error: null };
+    }
+  }
+  function from(table) {
+    const st = { table, op: 'select', filters: {}, single: false, payload: null };
+    const b = {
+      select() { return b; }, gte() { return b; }, in() { return b; }, order() { return b; },
+      eq(k, v) { st.filters[k] = v; return b; },
+      single() { st.single = true; return b; },
+      insert(p) { st.op = 'insert'; st.payload = Array.isArray(p) ? p[0] : p; return b; },
+      upsert(p) { st.op = 'upsert'; st.payload = Array.isArray(p) ? p[0] : p; return b; },
+      update(p) { st.op = 'update'; st.payload = p; return b; },
+      delete() { st.op = 'delete'; return b; },
+      then(ok, bad) { return Promise.resolve(answer(st)).then(ok, bad); }
+    };
+    return b;
+  }
+  function client() {
+    const session = { user: { id: ME, email: 'demo@motleycrew' } };
+    return {
+      from,
+      rpc(name, args) {
+        const rows = (data.board[args.p_segment] || []).map(([n, car, me], i) => ({ pos: i + 1, member_id: me ? ME : 'x' + i, display_name: n, car, is_me: !!me, elapsed_ms: me ? (data.bests.find(b => b.segment_id === args.p_segment)?.elapsed_ms ?? null) : null }));
+        return Promise.resolve({ data: rows, error: null });
+      },
+      auth: {
+        getSession: () => Promise.resolve({ data: { session } }),
+        onAuthStateChange(cb) { setTimeout(() => cb('INITIAL_SESSION', session), 0); return { data: { subscription: { unsubscribe() {} } } }; },
+        signOut() { location.href = REAL; return Promise.resolve({}); },
+        signUp: () => Promise.resolve({ data: {}, error: null }), signInWithPassword: () => Promise.resolve({ error: null })
+      },
+      storage: { from: () => ({
+        upload: () => { toast('Demo: photos aren’t uploaded'); return Promise.resolve({ data: {}, error: null }); },
+        createSignedUrls: () => Promise.resolve({ data: [], error: null }), remove: () => Promise.resolve({ data: [], error: null }) }) },
+      functions: { invoke: (n, o) => Promise.resolve({ data: { url: o?.body?.url }, error: null }) }
+    };
+  }
+
+  /* ---------- the guided tour ---------- */
+  const STEPS = [
+    { hash: 'passes', title: 'Welcome to the Motley Crew app', text: 'This is a demo with sample data, so tap around freely: nothing is saved. Follow the steps here, then join for real at the end.' },
+    { hash: 'garage', title: '1. Add your car', text: 'Pick the make, then the model and generation. Add a photo of your car too. Try it below.' },
+    { hash: 'drives', title: '2. Say if you’re in', text: 'Every club drive is posted here and shared to WhatsApp. Tap I’m in, Maybe or Can’t make it, and open the route in Google Maps.' },
+    { hash: 'record', title: '3. Record your drive', text: 'On the day: phone in a mount, screen on, tap Start recording. Only you and the club admins see your speeds and distance.' },
+    { hash: 'passes', title: '4. Your passes', text: 'Your best time on Clarence Drive, Bainskloof and Du Toitskloof. Tap Leaderboard: the crew sees positions only, never times. Scenic drives, not races.' },
+    { hash: 'drive-d-last', title: '5. The awards', text: 'After each drive the awards are announced: smoothest, most consistent, hardest braking and a few more. Scroll down to see last Sunday’s.' },
+    { hash: null, title: 'Ready? Join the crew', text: 'Sign up with your name and email. A club admin approves you, then you add your car.', join: true }
+  ];
+  function tour() {
+    let i = 0;
+    const css = document.createElement('style');
+    css.textContent = `body{padding-bottom:calc(250px + env(safe-area-inset-bottom))!important}
+      #tour{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:7;padding:0 max(3vw,10px) 10px}
+      #tour .tc{max-width:720px;margin:0 auto;background:#f4f1ec;color:#0b0b0b;border-radius:16px;padding:14px 16px;border:3px solid #bf1e2e}
+      #tour h3{font:400 20px/1.1 Rye,Georgia,serif;margin:0 0 6px;color:#9e1825}
+      #tour p{margin:0 0 10px;font-size:15px;line-height:1.45}
+      #tour .tr{display:flex;gap:8px;align-items:center}
+      #tour .dots{margin-right:auto;font-size:13px;color:#555}
+      #tour button{min-height:44px}
+      #tour .back{background:transparent;color:#0b0b0b;border:1px solid #999}
+      #tour a.join{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 18px;border-radius:999px;background:#bf1e2e;color:#fff;font:600 16px Archivo,sans-serif;text-decoration:none}
+      .demo-flag{position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:8;background:#bf1e2e;color:#fff;font:600 11px Archivo,sans-serif;padding:3px 10px;border-radius:999px;pointer-events:none}`;
+    document.head.appendChild(css);
+    const flag = document.createElement('div'); flag.className = 'demo-flag'; flag.textContent = 'Demo · sample data'; document.body.appendChild(flag);
+    const box = document.createElement('div'); box.id = 'tour'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box);
+    const show = () => {
+      const s = STEPS[i];
+      box.innerHTML = `<div class="tc"><h3>${s.title}</h3><p>${s.text}</p><div class="tr"><span class="dots">Step ${i + 1} of ${STEPS.length}</span>
+        ${i ? '<button class="sm back" id="tb">Back</button>' : ''}
+        ${s.join ? `<a class="join" href="${REAL}">Join the crew</a>` : '<button class="sm" id="tn">Next</button>'}
+        ${i ? '' : '<button class="sm back" id="tx">Hide</button>'}</div></div>`;
+      const n = document.getElementById('tn'), b = document.getElementById('tb'), x = document.getElementById('tx');
+      if (n) n.onclick = () => { i++; go(); };
+      if (b) b.onclick = () => { i--; go(); };
+      if (x) x.onclick = () => { box.remove(); document.body.style.setProperty('padding-bottom', '', 'important'); css.textContent = css.textContent.replace(/body\{[^}]*\}/, ''); };
+    };
+    const go = () => { const h = STEPS[i].hash; if (h && location.hash.slice(1) !== h) location.hash = h; show();
+      if (h === 'drive-d-last') setTimeout(() => document.getElementById('drive-d-last')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 400); };
+    go();
+  }
+  return { client, tour };
+})();
