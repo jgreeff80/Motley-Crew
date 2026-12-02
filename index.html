@@ -453,10 +453,12 @@ const ENDS = [
   { pass:'Bainskloof Pass', side:'A', names:['Wellington'], pts:[[-33.640,19.010]] },
   { pass:'Bainskloof Pass', side:'B', names:['Wolseley','Ceres','Tulbagh','Prince Alfred Hamlet'], pts:[[-33.413,19.200],[-33.369,19.310],[-33.287,19.138],[-33.290,19.330]] },
   { pass:'Du Toitskloof Pass', side:'A', names:['Paarl','Klapmuts'], pts:[[-33.730,18.965],[-33.810,18.870]] },
-  { pass:'Du Toitskloof Pass', side:'B', names:['Rawsonville'], pts:[[-33.690,19.315]] }
+  { pass:'Du Toitskloof Pass', side:'B', names:['Rawsonville'], pts:[[-33.690,19.315]] },
+  { pass:'Franschhoek Pass', side:'A', names:['Franschhoek'], pts:[[-33.912,19.121]] },
+  { pass:'Franschhoek Pass', side:'B', names:['Villiersdorp','Theewaterskloof','Grabouw'], pts:[[-33.987,19.296],[-34.165,19.016]] }
 ];
-const DIRS = { 'Clarence Drive':["Gordon's Bay → Rooi-Els","Rooi-Els → Gordon's Bay"], 'Bainskloof Pass':['Wellington → Wolseley','Wolseley → Wellington'], 'Du Toitskloof Pass':['Paarl → Rawsonville','Rawsonville → Paarl'] };
-const NAMED = [['Clarence Drive',/clarence|clarens drive|kogel ?bay|steenbras/i],['Bainskloof Pass',/bain'?s ?kloof/i],['Du Toitskloof Pass',/du ?toit'?s ?kloof|du kloof/i]];
+const DIRS = { 'Clarence Drive':["Gordon's Bay → Rooi-Els","Rooi-Els → Gordon's Bay"], 'Bainskloof Pass':['Wellington → Wolseley','Wolseley → Wellington'], 'Du Toitskloof Pass':['Paarl → Rawsonville','Rawsonville → Paarl'], 'Franschhoek Pass':['Franschhoek → Villiersdorp','Villiersdorp → Franschhoek'] };
+const NAMED = [['Clarence Drive',/clarence|clarens drive|kogel ?bay|steenbras/i],['Bainskloof Pass',/bain'?s ?kloof/i],['Du Toitskloof Pass',/du ?toit'?s ?kloof|du kloof/i],['Franschhoek Pass',/franschhoek pass|lambrechts/i]];
 
 function parseMapsUrl(raw){
   const u = new URL(raw); const stops = [];

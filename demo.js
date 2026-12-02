@@ -35,7 +35,9 @@ window.MCDemo = (() => {
       { id: 's3', name: 'Clarence Drive', direction: "Gordon's Bay → Rooi-Els", region: 'Overberg coast (R44)', start_a_lat: 1, finish_a_lat: 1 },
       { id: 's4', name: 'Clarence Drive', direction: "Rooi-Els → Gordon's Bay", region: 'Overberg coast (R44)', start_a_lat: 1, finish_a_lat: 1 },
       { id: 's5', name: 'Du Toitskloof Pass', direction: 'Paarl → Rawsonville', region: 'Boland (old N1 pass)', start_a_lat: null, finish_a_lat: null },
-      { id: 's6', name: 'Du Toitskloof Pass', direction: 'Rawsonville → Paarl', region: 'Boland (old N1 pass)', start_a_lat: null, finish_a_lat: null }
+      { id: 's6', name: 'Du Toitskloof Pass', direction: 'Rawsonville → Paarl', region: 'Boland (old N1 pass)', start_a_lat: null, finish_a_lat: null },
+      { id: 's7', name: 'Franschhoek Pass', direction: 'Franschhoek → Villiersdorp', region: 'Franschhoek – Villiersdorp (R45)', start_a_lat: null, finish_a_lat: null },
+      { id: 's8', name: 'Franschhoek Pass', direction: 'Villiersdorp → Franschhoek', region: 'Franschhoek – Villiersdorp (R45)', start_a_lat: null, finish_a_lat: null }
     ],
     bests: [
       { segment_id: 's3', elapsed_ms: 1102340, attempts: 3, car_model: '911 Carrera S', car_nickname: null },
