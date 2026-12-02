@@ -148,16 +148,20 @@ const isAdmin = () => S.role === 'admin' || !!S.me?.is_owner;
 const LOGO = () => S.club?.logo || 'logo.jpg';
 const clubLink = (slug, extra = '') => location.origin + location.pathname + '?club=' + encodeURIComponent(slug) + extra;
 function lighten(hex, k){ const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * k)); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); }
+/* a club's own address (cayenne.<domain>, motley.<domain>) opens that club: the first part of the address is clubs.subdomain */
+const HOST_SUB = location.hostname.split('.').length > 2 ? location.hostname.split('.')[0].toLowerCase() : null;
 async function loadClub(){
   const q = new URLSearchParams(location.search).get('club');
-  let slug = q; if (!slug) { try { slug = localStorage.getItem('mc_club'); } catch (e) {} }
-  slug = slug || 'motley-crew';
-  let { data } = await sb.from('clubs').select('*').eq('slug', slug).maybeSingle();
+  let data = null, byHost = false;
+  if (q) ({ data } = await sb.from('clubs').select('*').eq('slug', q).maybeSingle());
+  if (!data && HOST_SUB) { ({ data } = await sb.from('clubs').select('*').eq('subdomain', HOST_SUB).maybeSingle()); byHost = !!data; }
+  if (!data) { let slug = null; try { slug = localStorage.getItem('mc_club'); } catch (e) {}
+    if (slug) ({ data } = await sb.from('clubs').select('*').eq('slug', slug).maybeSingle()); }
   if (!data) ({ data } = await sb.from('clubs').select('*').eq('slug', 'motley-crew').maybeSingle());
   if (!data) return false;
   S.club = data; try { localStorage.setItem('mc_club', data.slug); } catch (e) {}
-  S.clubFromLink = !!q && q === data.slug;
-  if (!q || q !== data.slug) {   /* keep the club in the address, so a saved home-screen icon opens the same club */
+  S.clubFromLink = (!!q && q === data.slug) || byHost;
+  if (!byHost && (!q || q !== data.slug)) {   /* keep the club in the address, so a saved home-screen icon opens the same club */
     const u = new URL(location.href); u.searchParams.set('club', data.slug); history.replaceState(null, '', u.pathname + u.search + u.hash);
   }
   const r = document.documentElement.style;

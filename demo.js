@@ -2,7 +2,8 @@
    Open the app with ?demo (…/Motley-Crew/?demo). Nothing here talks to the club database. */
 window.MCDemo = (() => {
   const ME = 'demo-me';
-  const SLUG = new URLSearchParams(location.search).get('club') || (() => { try { return localStorage.getItem('mc_club'); } catch (e) { return null; } })() || 'motley-crew';
+  const HOSTCLUB = { cayenne: 'sa-cayenne', motley: 'motley-crew' }[location.hostname.split('.').length > 2 ? location.hostname.split('.')[0].toLowerCase() : ''];
+  const SLUG = new URLSearchParams(location.search).get('club') || HOSTCLUB || (() => { try { return localStorage.getItem('mc_club'); } catch (e) { return null; } })() || 'motley-crew';
   const REAL = location.origin + location.pathname + '?club=' + encodeURIComponent(SLUG);
   const CLUBS = [
     { id: 'c-motley', slug: 'motley-crew', name: 'Motley Crew Car Club', short_name: 'Motley Crew', accent: '#bf1e2e', heading_font: 'Rye', logo: 'logo.jpg' },
@@ -118,7 +119,8 @@ window.MCDemo = (() => {
     }
     switch (st.table) {
       case 'profiles': return { data: st.single ? data.me : [data.me], error: null };
-      case 'clubs': { const c = st.filters.slug ? (CLUBS.find(x => x.slug === st.filters.slug) || null) : CLUBS; return { data: st.single ? c : (Array.isArray(c) ? c : [c]), error: null }; }
+      case 'clubs': { const k = st.filters.slug || ('subdomain' in st.filters ? ({ cayenne: 'sa-cayenne', motley: 'motley-crew' }[st.filters.subdomain] || '-') : null);
+        const c = k ? (CLUBS.find(x => x.slug === k) || null) : CLUBS; return { data: st.single ? c : (Array.isArray(c) ? c : [c]), error: null }; }
       case 'club_members': return st.filters.user_id ? { data: [{ club_id: CLUB.id, role: 'member', clubs: CLUB }], error: null }
         : { data: data.crewCars.map((c, i) => ({ user_id: 'u' + i })), error: null };
       case 'cars': return { data: st.neq ? data.crewCars : data.cars, error: null };
