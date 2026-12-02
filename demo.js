@@ -93,6 +93,22 @@ window.MCDemo = (() => {
     Object.assign(data, JSON.parse(j));
   }
 
+  /* Chad's Sunday Breakfast Club: Sunday breakfast runs, Chad organising in his GT3 RS */
+  if (CLUB.slug === 'chads-breakfast') {
+    let j = JSON.stringify(data);
+    [['"model":"911 GT3","variant":"991.2","model_year":2018', '"model":"911 GT3 RS","variant":"991.1","model_year":2016'],
+     ['"model":"Cayenne","variant":"958.1 S Diesel","model_year":2014', '"model":"718 Cayman GT4","variant":"982","model_year":2020'],
+     ['"make":"Porsche","model":"Cayenne"', '"make":"Porsche","model":"718 Cayman GT4"'],
+     ['"Pieter"', '"Chad"'], ['"Low"', '"Dave"'], ['"Johan Greeff"', '"Chad"'], ['911 GT3"', '911 GT3 RS"'],
+     ['Bainskloof breakfast run', 'Sunday breakfast: Bainskloof to Ceres'], ['Sunday run to Kleinmond', 'Sunday breakfast at Kleinmond'],
+     ['Kogel Bay hairpin, legendary', 'Kogel Bay hairpin, then first in the coffee queue']
+    ].forEach(([a, b]) => { j = j.split(a).join(b); });
+    Object.assign(data, JSON.parse(j));
+    /* breakfast runs are on Sundays: the next one this coming Sunday, the last one last Sunday */
+    const sun = (k, h, m) => { const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7) + 7 * k); d.setHours(h, m || 0, 0, 0); return d.toISOString(); };
+    data.drives.forEach(d => { if (d.id === 'd-next') d.starts_at = sun(0, 7, 30); if (d.id === 'd-last') d.starts_at = sun(-1, 8); });
+  }
+
   /* a rough sample route: Gordon's Bay along Clarence Drive to Kleinmond */
   const TRACK = [[-34.158,18.866],[-34.168,18.861],[-34.181,18.852],[-34.195,18.842],[-34.208,18.836],[-34.222,18.829],[-34.238,18.823],[-34.252,18.822],[-34.266,18.818],[-34.281,18.815],[-34.298,18.817],[-34.312,18.826],[-34.328,18.835],[-34.343,18.852],[-34.352,18.880],[-34.358,18.910],[-34.356,18.945],[-34.350,18.980],[-34.342,19.010],[-34.338,19.030]];
   let toastT;
@@ -185,7 +201,7 @@ window.MCDemo = (() => {
 
   /* ---------- the guided tour ---------- */
   const STEPS = [
-    { hash: 'passes', title: 'Welcome to the club app', text: 'This is a demo with sample data, so tap around freely: nothing is saved. Follow the steps here, then join for real at the end.' },
+    { hash: 'garage', title: 'Welcome to the club app', text: 'This is a demo with sample data, so tap around freely: nothing is saved. Follow the steps here, then join for real at the end.' },
     { hash: 'garage', title: '1. Add your car', text: 'This is the club garage: your cars at the top, the whole crew’s below. Tap Add a car and pick the make, model and generation, with a photo.' },
     { hash: 'drives', title: '2. Say if you’re in', text: 'Every club drive is posted here and shared to WhatsApp. Tap I’m in, Maybe or Can’t make it, and open the route in Google Maps.' },
     { hash: 'record', title: '3. Record any drive', text: 'Out on your own or with the crew: phone in a mount, screen on, tap Start recording. Your G-meter runs on top, and every drive lands in My drives with its route on a map. Only you and the club admins see them.' },
