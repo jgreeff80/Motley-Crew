@@ -970,7 +970,7 @@ async function myDriveView(id){
   /* Off-road clubs (Cayenne): coloured by gradient. Road clubs (Motley Crew): coloured by speed. */
   let col = null, legend = '';
   if (hasOffRoad()) {
-    const gr = routeGrades(keep, log.level === 'hand');
+    const gr = routeGrades(keep, log.level === 'hand' || d.source === 'gauge');   /* the gauge's tilt sensor is levelled on the gauge */
     if (gr.src) { col = i => gradeColour((gr.g[i] + gr.g[i + 1]) / 2);
       legend = `<div class="grleg"><span>Downhill</span><i></i><span>Uphill</span></div><p class="mute" style="font-size:12px;margin:2px 0 0;text-align:center">Steeper is a deeper colour. Steepest: ${Math.round(gr.up)}° up, ${Math.round(gr.down)}° down (${gr.src === 'sensor' ? 'motion sensor' : 'GPS height, roughly'}).</p>`; }
   } else if (keep.filter(x => x.spd != null).length > keep.length * 0.6) {
