@@ -167,7 +167,7 @@ function pendingView(){
 
 /* ---------- passes ---------- */
 async function passesView(){
-  $app.innerHTML = head() + `<div class="wrap"><h2>The passes</h2><p class="mute">Your best time on each pass, and where you sit in the crew.</p><div id="pl"><p class="empty">Loading…</p></div></div>`;
+  $app.innerHTML = head() + `<div class="wrap"><h2>The passes</h2><p class="mute">Your best time on each pass (only you see it), and where you sit in the crew.</p><div id="pl"><p class="empty">Loading…</p></div></div>`;
   bindSignout();
   const [{ data: segs }, { data: bests }] = await Promise.all([
     sb.from('segments').select('id,name,direction,region,start_a_lat,finish_a_lat').eq('is_active', true).order('name').order('direction'),
@@ -188,12 +188,21 @@ async function passesView(){
   document.querySelectorAll('[data-lb]').forEach(b => b.onclick = () => leaderboard(b.dataset.lb, b.dataset.t));
 }
 async function leaderboard(id, title){
-  $app.innerHTML = head() + `<div class="wrap"><p><a href="#passes">← Passes</a></p><h2>${esc(title)}</h2><div id="lb"><p class="empty">Loading…</p></div></div>`;
+  $app.innerHTML = head() + `<div class="wrap"><p><a href="#passes">← Passes</a></p><h2>${esc(title)}</h2><div id="lb"><p class="empty">Loading…</p></div><div id="mr"></div></div>`;
   bindSignout();
-  const { data } = await sb.from('segment_leaderboard').select('*').eq('segment_id', id).order('position');
-  document.getElementById('lb').innerHTML = data?.length ? `<div class="card"><table><thead><tr><th></th><th>Driver</th><th>Car</th><th class="n">Time</th></tr></thead><tbody>
-    ${data.map(r => `<tr class="${r.member_id===S.user.id?'me':''}"><td class="pos">${r.position}</td><td>${esc(r.display_name)}</td><td class="mute">${esc(r.car_nickname || r.car_model || '')}</td><td class="n">${fmtMs(r.elapsed_ms)}</td></tr>`).join('')}
-    </tbody></table></div>` : '<p class="empty">Nobody has a time here yet. Be the first.</p>';
+  const admin = S.me.role === 'admin';
+  const [{ data, error }, { data: runs }] = await Promise.all([
+    sb.rpc('club_pass_leaderboard', { p_segment: id }),
+    sb.from('segment_efforts').select('elapsed_ms,recorded_at,car_id').eq('segment_id', id).eq('member_id', S.user.id).order('recorded_at', { ascending: false })
+  ]);
+  if (error) { document.getElementById('lb').innerHTML = '<p class="err">Couldn’t load the leaderboard. Try again.</p>'; return; }
+  document.getElementById('lb').innerHTML = data?.length ? `<div class="card"><table><thead><tr><th></th><th>Driver</th><th>Car</th>${admin ? '<th class="n">Time</th>' : ''}</tr></thead><tbody>
+    ${data.map(r => `<tr class="${r.is_me?'me':''}"><td class="pos">${r.pos}</td><td>${esc(r.display_name)}${r.is_me ? ' <span class="pill red">You</span>' : ''}</td><td class="mute">${esc(r.car || '')}</td>${admin ? `<td class="n">${fmtMs(r.elapsed_ms)}</td>` : ''}</tr>`).join('')}
+    </tbody></table>${admin ? '' : '<p class="mute" style="margin-top:10px">Positions only. This is a scenic drive, not a race: drive to the road and the conditions.</p>'}</div>` : '<p class="empty">Nobody has a run here yet.</p>';
+  const carById = Object.fromEntries(S.cars.map(c => [c.id, carName(c)]));
+  document.getElementById('mr').innerHTML = runs?.length ? `<h2>Your runs</h2><div class="card"><table><tbody>
+    ${runs.map((r, i) => `<tr><td>${fmtDate(r.recorded_at)}</td><td class="mute">${esc(carById[r.car_id] || '')}</td><td class="n">${fmtMs(r.elapsed_ms)}</td></tr>`).join('')}
+    </tbody></table><p class="mute" style="margin-top:10px">Only you can see your times.</p></div>` : '';
 }
 
 /* ---------- group drives ---------- */
