@@ -1,0 +1,23 @@
+{
+  "name": "Chad's Sunday Breakfast Club",
+  "short_name": "Breakfast Club",
+  "id": "./?club=chads-breakfast",
+  "start_url": "./?club=chads-breakfast",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050505",
+  "theme_color": "#0b0b0b",
+  "icons": [
+    {
+      "src": "clubs/chads-breakfast-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "clubs/chads-breakfast-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -13,7 +13,7 @@
 <title>Motley Crew Car Club</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Rye&family=Michroma&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Michroma&family=Russo+One&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: the club's own patch: loud, black, red, white; a garage noticeboard, not a dashboard
    IDEA: a timing sheet pinned up in the clubhouse
@@ -148,7 +148,7 @@ const isAdmin = () => S.role === 'admin' || !!S.me?.is_owner;
 const LOGO = () => S.club?.logo || 'logo.jpg';
 const clubLink = (slug, extra = '') => location.origin + location.pathname + '?club=' + encodeURIComponent(slug) + extra;
 function lighten(hex, k){ const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * k)); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); }
-/* a club's own address (cayenne.<domain>, motley.<domain>) opens that club: the first part of the address is clubs.subdomain */
+/* a club's own address (cayenne.<domain>, motley.<domain>, chads.<domain>) opens that club: the first part of the address is clubs.subdomain */
 const HOST_SUB = location.hostname.split('.').length > 2 ? location.hostname.split('.')[0].toLowerCase() : null;
 async function loadClub(){
   const q = new URLSearchParams(location.search).get('club');
@@ -171,7 +171,7 @@ async function loadClub(){
   document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', data.short_name);
   const icon = data.logo === 'logo.jpg' ? 'apple-touch-icon.png' : data.logo.replace(/\.png$/, '-icon.png');
   document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"]').forEach(l => l.setAttribute('href', icon));
-  if (['motley-crew', 'sa-cayenne'].includes(data.slug)) document.querySelector('link[rel="manifest"]')?.setAttribute('href', 'manifest-' + data.slug + '.webmanifest');
+  if (['motley-crew', 'sa-cayenne', 'chads-breakfast'].includes(data.slug)) document.querySelector('link[rel="manifest"]')?.setAttribute('href', 'manifest-' + data.slug + '.webmanifest');
   return true;
 }
 
