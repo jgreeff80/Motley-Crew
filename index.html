@@ -100,6 +100,8 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 .gtabs{display:flex;justify-content:center;gap:8px;margin:0 0 8px}.gtabs button{min-height:36px;padding:6px 14px;font-size:13px;background:transparent;border:1px solid #444;color:var(--ink)}.gtabs button.on{background:var(--ink);border-color:var(--ink);color:#000}
 .gpage .gdial{width:min(100%,420px)}
 .gswipe{font-size:12px;margin:-4px 0 10px}
+.pcard{border:1px solid var(--red2);border-radius:14px;padding:10px 12px;margin:0 0 12px;background:#0d0d0e}.pcard .pt{font-size:12px;letter-spacing:2px;color:#bfc2c7}.pcard .pv{font-size:46px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.pcard .pn{font-size:13px;color:#bfc2c7}.pcard.best .pn{color:#3fb950}
+.pbest{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.pbest b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.pbest span{font-size:12px;color:var(--mute)}
 .mapsw{display:flex;background:rgba(0,0,0,.72);border:1px solid #444;border-radius:999px;padding:2px}.mapsw button{min-height:28px;padding:3px 12px;font-size:12px;background:transparent;color:#ddd}.mapsw button.on{background:var(--ink);color:#000}
 .grleg{display:flex;align-items:center;gap:8px;justify-content:center;font-size:12px;color:var(--mute);margin:8px 0 0}.grleg i{display:block;width:150px;height:6px;border-radius:3px;background:linear-gradient(90deg,#28d25a,#cfcfcf 50%,#ff2d2d)}.grleg i.spd{background:linear-gradient(90deg,#cfcfcf,#f5b324 50%,#ff2d2d)}
 .gdial img,.gdial svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -138,6 +140,7 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 <script src="demo.js"></script>
 <script src="gmeter.js"></script>
 <script src="offroad.js"></script>
+<script src="perf.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
@@ -867,6 +870,7 @@ function motionReading(m, e, t){
   if (!m.fwd && m.status !== 'moved') m.status = 'guess';
   const right = v3.cross(fwd, m.up);
   GMeter.update(m.gm, { lon: v3.dot(ah, fwd) / 9.81, lat: v3.dot(ah, right) / 9.81 }, t);
+  if (S.rec?.perf && m.status === 'live') Perf.accel(S.rec.perf, performance.timeOrigin + t, v3.dot(ah, fwd) / 9.81);   /* marks the launch */
 }
 function motionGps(m, speedMs, t){   /* each GPS fix with a speed: learn "forward" from speeding up and slowing down */
   if (speedMs == null || !m.up) { m.acc = [0,0,0]; m.accN = 0; return; }
@@ -898,9 +902,17 @@ function gdialHtml(){
     <defs><path id="pkArc" d="M80.5,304.4 A172,172 0 0 0 175.6,399.5"/></defs>
     <text font-family="Michroma" font-size="12" fill="#BFC2C7" letter-spacing=".4"><textPath href="#pkArc" startOffset="50%" text-anchor="middle"><tspan id="gmPeak"></tspan></textPath></text></svg></div>`;
 }
+function drawPerf(r){
+  const el = document.getElementById('pcw'); if (!el || !r.perf) return;
+  let res = Perf.card(r.perf, epochNow());
+  if (r.demoG && !res) { const k = (Date.now() - r.start) / 1000; if (k > 6 && k < 14) res = { kind: '0-100', ms: 6310, best: 6420, isBest: true, at: r.start + 6000 }; }   /* demo: a sample run */
+  const key = res ? res.kind + res.ms + res.at : '';
+  if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = res ? perfCardHtml(res) : ''; }
+}
 function drawDial(){
   const r = S.rec; if (!r || !document.getElementById('gdial')) return;
   const m = r.motion, now = performance.now();
+  drawPerf(r);
   if (r.demoG) GMeter.update(m.gm, { lon: 0.32 * Math.sin(now / 1700), lat: 0.45 * Math.sin(now / 2300 + 1) }, now);
   const w = gmeterView(GMeter.view(m.gm, now), now < m.resetUntil), $ = id => document.getElementById(id);
   $('gDot').setAttribute('transform', `translate(${w.dotX.toFixed(1)} ${w.dotY.toFixed(1)})`); $('gDot').style.opacity = w.dot ? 1 : 0;
@@ -947,18 +959,18 @@ function recordView(){
   $app.innerHTML = head() + `<div class="wrap">${r ? '' : '<h2>My drives</h2>'}
     ${r ? '' : '<p class="mute">Record any drive, on your own or with the crew. Uses your phone’s GPS and motion sensor. Phone in a fixed mount, app open, screen on. While you record, your G-meter runs on top; press and hold it to reset the peaks.</p>'}
     <div class="card" style="text-align:center">
-      ${r ? dialHtml() : ''}
+      ${r ? '<div id="pcw"></div>' + dialHtml() : ''}
       <div class="big" id="spd">${r ? '0' : '–'}</div><div class="mute">km/h</div>
       <div class="gauge"><div><b id="tm">0:00</b><span>time</span></div><div><b id="ds">0.0</b><span>km</span></div><div><b id="mx">0</b><span>top km/h</span></div></div>
       <p class="mute" id="gs">${r ? '<span class="rec-dot"></span>Recording' : 'Ready'}</p>
       ${r ? '<button id="stop" style="width:100%">Stop and save</button>' :
         `<label for="car" style="text-align:left">Car</label><select id="car">${S.cars.map(c => `<option value="${esc(c.id)}">${esc(carName(c))}</option>`).join('') || '<option value="">Add a car in Garage first</option>'}</select>
          <p></p>${S.cars.length ? '<button id="go" style="width:100%">Start recording</button>' : '<p class="err">Add your car in the Garage first: every drive is recorded against a car.</p><a href="#garage" class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)">Go to the Garage</a>'}`}
-    </div>${r ? '' : '<h3 class="rye" style="font-size:20px;margin:24px 0 6px;color:var(--red2)">Past drives</h3><div id="pd"><p class="empty">Loading…</p></div>'}</div>`;
+    </div>${r ? '' : '<div id="perfb"></div><h3 class="rye" style="font-size:20px;margin:24px 0 6px;color:var(--red2)">Past drives</h3><div id="pd"><p class="empty">Loading…</p></div>'}</div>`;
   bindSignout();
   if (r) { document.getElementById('stop').onclick = stopRec; paintRec(); bindDial(); cancelAnimationFrame(r.raf); r.raf = requestAnimationFrame(drawDial); }
   else {
-    const go = document.getElementById('go'); if (go) go.onclick = startRec; pastDrives();
+    const go = document.getElementById('go'); if (go) go.onclick = startRec; pastDrives(); perfPanel();
     const c = keptCopy();
     if (c && c.pts?.length > 1 && (!c.club || c.club === S.club?.slug)) {
       document.querySelector('.wrap .card').insertAdjacentHTML('beforebegin', `<div class="card" id="kc" style="border-color:var(--red2)"><b>Unsaved drive</b><p class="mute" style="margin:4px 0 10px">${new Date(c.start).toLocaleString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}, ${(c.dist / 1000).toFixed(1)} km. It was kept on this phone because it wasn’t saved.</p><div class="row"><button id="kcs">Save it now</button><button class="ghost" id="kcd">Discard</button></div></div>`);
@@ -968,6 +980,20 @@ function recordView(){
   }
 }
 const stars = n => n ? '<span style="color:var(--red2);letter-spacing:2px">' + '★'.repeat(n) + '</span><span style="color:#444;letter-spacing:2px">' + '★'.repeat(5 - n) + '</span>' : '';
+/* My drives: your best performance times per car (yours only; the club admins can see them too, like drives) */
+async function perfPanel(){
+  const el = document.getElementById('perfb'); if (!el) return;
+  const { data } = DEMO ? { data: [{ kind: '0-100', ms: 6310, car_id: S.cars[0]?.id, recorded_at: new Date(Date.now() - 864e5).toISOString() }, { kind: '80-120', ms: 4180, car_id: S.cars[0]?.id, recorded_at: new Date(Date.now() - 3 * 864e5).toISOString() }] }
+    : await sb.from('performance_runs').select('kind,ms,car_id,recorded_at').eq('member_id', S.user.id).order('ms');
+  if (!document.getElementById('perfb')) return;
+  const byCar = {}; (data || []).forEach(x => { const c = byCar[x.car_id || ''] ||= {}; if (!c[x.kind]) c[x.kind] = x; });
+  const cars = Object.keys(byCar);
+  el.innerHTML = `<h3 class="rye" style="font-size:20px;margin:24px 0 6px;color:var(--red2)">Performance</h3>` + (cars.length ? cars.map(cid => {
+    const c = S.cars.find(x => x.id === cid);
+    return `<div class="card"><div class="mute" style="margin-bottom:8px">${esc(c ? carName(c) : 'Car not set')} · your best</div><div class="pbest">${PERF_KINDS.map(k => { const b = byCar[cid][k];
+      return `<div><b>${b ? (b.ms / 1000).toFixed(2) : '–'}</b><span>${k.replace('-', '–')} km/h${b ? '<br>' + esc(new Date(b.recorded_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })) : ''}</span></div>`; }).join('')}</div></div>`; }).join('')
+    : '<p class="mute">0–100, 100–200 and 80–120 km/h are timed by themselves while you record: stand still for a second, then launch. Only you (and the club admins) see your times.</p>');
+}
 async function pastDrives(){
   const { data, error } = await sb.from('drives').select('id,started_at,ended_at,distance_m,max_speed_kmh,rating,notes,car_id,source, group_drives(title)')
     .eq('member_id', S.user.id).order('started_at', { ascending: false });
@@ -992,6 +1018,10 @@ async function myDriveView(id){
   const el = document.getElementById('dv');
   if (error || !d) return el.innerHTML = '<p class="err">Couldn’t find that drive.</p>';
   const car = S.cars.find(c => c.id === d.car_id);
+  sb.from('performance_runs').select('kind,ms,recorded_at').eq('drive_id', d.id).order('recorded_at').then(({ data: pr }) => {
+    const x = document.getElementById('dperf'); if (!x || !pr?.length) return;
+    x.innerHTML = `<p><b>Performance:</b> ${pr.map(q => `${esc(q.kind.replace('-', '–'))} km/h <b>${(q.ms / 1000).toFixed(2)} s</b>`).join(' · ')}</p>`;
+  });
   el.innerHTML = `<h2 style="margin-top:0">${esc(d.group_drives?.title || 'Drive')}</h2><p class="mute">${fmtDate(d.started_at)}${d.source === 'gauge' ? ' · <span class="pill red">From your gauge</span>' : ''}</p>
     ${d.member_id === S.user.id ? `<label for="dc2">Car</label><select id="dc2">${car ? '' : '<option value="">Choose the car you drove</option>'}${S.cars.map(c => `<option value="${esc(c.id)}" ${c.id === d.car_id ? 'selected' : ''}>${esc(carName(c))}</option>`).join('')}</select>` : (car ? `<p>${esc(carName(car))}</p>` : '')}
     <div id="map" style="height:300px;border-radius:14px;background:#0f0f0f;border:1px solid var(--line);margin:12px 0"></div>
@@ -999,11 +1029,12 @@ async function myDriveView(id){
       <div><b>${d.ended_at ? fmtDur((new Date(d.ended_at) - new Date(d.started_at)) / 1000) : '–'}</b><span>time</span></div>
       <div><b>${d.max_speed_kmh != null ? Math.round(d.max_speed_kmh) : '–'}</b><span>top km/h</span></div></div>
     ${d.peak_brake_g != null ? `<div class="gauge"><div><b>${(+d.peak_brake_g).toFixed(2)}</b><span>peak braking G</span></div><div><b>${(+d.peak_corner_g).toFixed(2)}</b><span>peak cornering G</span></div><div><b>${(+d.peak_accel_g).toFixed(2)}</b><span>peak accel G</span></div></div>` : ''}
+    <div id="dperf"></div>
     ${d.rating ? `<p>${stars(d.rating)}</p>` : ''}${d.notes ? `<div class="card" style="white-space:pre-line">${esc(d.notes)}</div>` : ''}
     <p class="mute">Only you and the club admins see this drive.</p>
     <button class="sm ghost" id="dd">Delete this drive</button>`;
   const dc2 = document.getElementById('dc2');
-  if (dc2) dc2.onchange = async () => { if (!dc2.value) return; await sb.from('drives').update({ car_id: dc2.value }).eq('id', d.id); await sb.from('segment_efforts').update({ car_id: dc2.value }).eq('drive_id', d.id); };
+  if (dc2) dc2.onchange = async () => { if (!dc2.value) return; await sb.from('drives').update({ car_id: dc2.value }).eq('id', d.id); await sb.from('segment_efforts').update({ car_id: dc2.value }).eq('drive_id', d.id); await sb.from('performance_runs').update({ car_id: dc2.value }).eq('drive_id', d.id); };
   document.getElementById('dd').onclick = async ev => {
     const b = ev.currentTarget; if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to delete for good'; return; }
     b.disabled = true; if (d.log_path) await sb.storage.from('drive-logs').remove([d.log_path]);
@@ -1080,13 +1111,29 @@ function gradeColour(deg){
   const t = Math.min(1, Math.ceil(Math.sqrt(a / 12) * 5) / 5), to = deg > 0 ? [255, 45, 45] : [40, 210, 90], from = [207, 207, 207];
   return '#' + from.map((f, i) => Math.round(f + (to[i] - f) * t).toString(16).padStart(2, '0')).join('');
 }
+/* Performance timer (Johan, 3 Dec 2026): 0 to 100, 100 to 200 and 80 to 120 km/h, timed by the gauge's own rules
+   (perf.js): from the GPS speed, the launch marked by the motion sensor. Starts by itself; nothing shows during a run;
+   a card after. Runs are saved with the drive, private like the rest of it (no club ranking: Johan's no-racing rule). */
+const PERF_KINDS = ['0-100', '100-200', '80-120'];
+const epochNow = () => performance.timeOrigin + performance.now();
+async function perfBests(carId){
+  const best = {}; if (!carId || DEMO) return DEMO ? { '0-100': 6420 } : best;
+  const { data } = await sb.from('performance_runs').select('kind,ms').eq('member_id', S.user.id).eq('car_id', carId);
+  (data || []).forEach(x => { if (!(best[x.kind] <= x.ms)) best[x.kind] = x.ms; });
+  return best;
+}
+function perfCardHtml(res){
+  const t = Perf.texts(res);
+  return `<div class="pcard${t.newBest ? ' best' : ''}"><div class="pt">${esc(t.title)}</div><div class="pv">${esc(t.value)}<span style="font-size:22px"> s</span></div><div class="pn">${esc(t.note)}</div></div>`;
+}
 async function startRec(){
   if (!('geolocation' in navigator)) return alertBox('This phone can’t share its location with the browser.');
   let motionOk = 'DeviceMotionEvent' in window;
   if (motionOk && !DEMO && typeof DeviceMotionEvent.requestPermission === 'function') {   /* iPhone: asks once, on this tap */
     try { motionOk = (await DeviceMotionEvent.requestPermission()) === 'granted'; } catch (e) { motionOk = false; }
   }
-  S.rec = { car_id: document.getElementById('car').value, start: Date.now(), pts: [], dist: 0, max: 0, spd: 0, wl: null, motion: motionCreate() };
+  S.rec = { car_id: document.getElementById('car').value, start: Date.now(), pts: [], dist: 0, max: 0, spd: 0, wl: null, motion: motionCreate(), runs: [] };
+  S.rec.perf = Perf.create(null, { best: await perfBests(S.rec.car_id) });
   if (DEMO) { S.rec.demoG = true; S.rec.motion.status = 'live'; }
   else if (motionOk) { S.rec.onMotion = e => S.rec && motionReading(S.rec.motion, e, performance.now()); window.addEventListener('devicemotion', S.rec.onMotion); }
   else S.rec.motion.status = 'off';
@@ -1100,6 +1147,9 @@ async function startRec(){
     const gv = GMeter.view(r.motion.gm, performance.now()); if (gv.ready) { pt.gx = +gv.x.toFixed(2); pt.gy = +gv.y.toFixed(2); }
     const oa = r.demoG ? null : OffRoad.angles(r.motion, guessForward); if (oa) { pt.gr = +oa.grad.toFixed(1); pt.tl = +oa.tilt.toFixed(1); }
     r.pts.push(pt); r.spd = pt.spd ?? 0; if (c.accuracy <= 30 && pt.spd != null) r.max = Math.max(r.max, pt.spd);
+    if (c.speed != null && c.accuracy <= 30)   /* the timer: GPS speed at the fix's own time (the card's clock: now) */
+      Perf.speed(r.perf, p.timestamp, c.speed * 3.6, Math.floor(p.timestamp / 1000), epochNow()).forEach(x =>
+        r.runs.push({ kind: x.kind, ms: Math.round(x.ms), recorded_at: new Date(x.wall ? x.wall * 1000 : p.timestamp).toISOString(), isBest: x.isBest }));
     paintRec();
   }, err => { const g = document.getElementById('gs'); if (g) g.textContent = err.code === 1 ? 'Location is blocked. Allow it for this site in your phone settings.' : 'Waiting for GPS…'; },
   { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
@@ -1118,14 +1168,14 @@ const recKey = () => 'mc_rec_' + (S.user?.id || 'x');
 function keepCopy(r){
   if (!r || r.demoG) return;
   const pk = r.motion.gm.peak, hadG = r.motion.status === 'live';
-  try { localStorage.setItem(recKey(), JSON.stringify({ club: S.club?.slug, car_id: r.car_id, start: r.start, end: r.end || null, dist: r.dist, max: r.max, pts: r.pts,
+  try { localStorage.setItem(recKey(), JSON.stringify({ club: S.club?.slug, car_id: r.car_id, start: r.start, end: r.end || null, dist: r.dist, max: r.max, pts: r.pts, runs: r.runs || [],
     hadG, pk: { brake: pk.brake, accel: pk.accel, left: pk.left, right: pk.right }, level: r.motion.lvlSet ? 'hand' : (r.motion.lvl ? 'start' : null) })); } catch (e) {}
 }
 function keptCopy(){ try { return JSON.parse(localStorage.getItem(recKey()) || 'null'); } catch (e) { return null; } }
 function dropCopy(){ try { localStorage.removeItem(recKey()); } catch (e) {} }
 function restoreCopy(c){   /* rebuild a stopped recording from the copy kept on the phone */
   const last = c.pts[c.pts.length - 1];
-  return { car_id: c.car_id, start: c.start, end: c.end || (last ? last.t : c.start), pts: c.pts, dist: c.dist, max: c.max, restored: true,
+  return { car_id: c.car_id, start: c.start, end: c.end || (last ? last.t : c.start), pts: c.pts, dist: c.dist, max: c.max, runs: c.runs || [], restored: true,
     motion: { gm: { peak: c.pk || { brake: 0, accel: 0, left: 0, right: 0 } }, status: c.hadG ? 'live' : 'off', lvlSet: c.level === 'hand', lvl: c.level ? [0, 0, 1] : null } };
 }
 function stopRec(){
@@ -1140,6 +1190,7 @@ function saveView(r){
   let rating = 0;
   $app.innerHTML = head() + `<div class="wrap"><h2>Save the drive</h2><div class="card">
     <div class="gauge"><div><b>${fmtDur((r.end - r.start)/1000)}</b><span>time</span></div><div><b>${(r.dist/1000).toFixed(1)}</b><span>km</span></div><div><b>${Math.round(r.max)}</b><span>top km/h</span></div></div>
+    ${(r.runs || []).length ? `<p style="margin:8px 0 0">Timed: ${r.runs.map(x => `<b>${esc(x.kind.replace('-', '–'))}</b> ${(x.ms / 1000).toFixed(2)} s${x.isBest ? ' (new best)' : ''}`).join(' · ')}</p>` : ''}
     <label>How was it?</label><div class="stars" id="st">${[1,2,3,4,5].map(n => `<button type="button" data-n="${n}" aria-label="${n} stars">★</button>`).join('')}</div>
     <label for="sc">Car you drove</label><select id="sc">${S.cars.map(c => `<option value="${esc(c.id)}" ${c.id === r.car_id ? 'selected' : ''}>${esc(carName(c))}</option>`).join('')}</select>
     <div id="gdw" class="hidden"><label for="gd">Part of a club drive?</label><select id="gd"></select></div>
@@ -1167,6 +1218,9 @@ function saveView(r){
       peak_brake_g: hadG ? Math.min(1.5, +pk.brake.toFixed(2)) : null, peak_accel_g: hadG ? Math.min(1.5, +pk.accel.toFixed(2)) : null,
       peak_corner_g: hadG ? Math.min(1.5, +Math.max(pk.left, pk.right).toFixed(2)) : null });
     if (error) { sv.disabled = false; return se.textContent = /fetch|network/i.test(error.message) ? offline : error.message; }
+    const carNow = document.getElementById('sc').value || r.car_id;
+    if ((r.runs || []).length && !DEMO) await sb.from('performance_runs').upsert(r.runs.map(x => ({ member_id: S.user.id, car_id: carNow || null, drive_id: id, kind: x.kind, ms: x.ms, recorded_at: x.recorded_at, source: 'phone' })),
+      { onConflict: 'member_id,kind,recorded_at', ignoreDuplicates: true }).then(() => {}, () => {});
     S.rec = null; dropCopy();
     let timed = [];
     try {
