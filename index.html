@@ -12,7 +12,7 @@
 <title>Motley Crew Car Club</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Rye&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Michroma&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: the club's own patch: loud, black, red, white; a garage noticeboard, not a dashboard
    IDEA: a timing sheet pinned up in the clubhouse
@@ -76,6 +76,8 @@ tr.me td{color:#fff;font-weight:700}
 .stars button{background:transparent;color:#555;font-size:30px;padding:0 4px;min-height:44px}
 .stars button.on{color:var(--red2)}
 .hidden{display:none!important}
+.gdial{position:relative;width:min(86vw,420px);aspect-ratio:1;margin:0 auto 14px;border-radius:50%;overflow:hidden;background:#000;touch-action:none;-webkit-user-select:none;user-select:none}
+.gdial img,.gdial svg{position:absolute;inset:0;width:100%;height:100%}
 .carpic{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px;background:#0f0f0f;display:block;margin-bottom:12px}
 .crewg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .carph{width:100%;aspect-ratio:16/10;border-radius:10px;border:1px dashed #3a3a3a;display:grid;place-items:center;color:var(--mute);font-size:14px;margin-bottom:12px;background:#0f0f0f}
@@ -85,6 +87,7 @@ tr.me td{color:#fff;font-weight:700}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="demo.js"></script>
+<script src="gmeter.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
@@ -418,11 +421,84 @@ async function planDrive(){
 }
 
 /* ---------- record a drive (phone GPS) ---------- */
+
+/* ---------- the G-meter on the phone: the gauge's own logic and dial, fed by the phone's motion sensor ---------- */
+/* The phone can sit any way round in its mount. "Up" comes from gravity; "forward" is learnt by matching the phone's
+   horizontal acceleration with the speed changes GPS sees (speeding up = forward). Until then the dot stays hidden. */
+const GM = { pxPerG: 150, peakShowG: 0.05 };
+function gmeterView(gv, peaksReset){   /* same values as the gauge's screens_view.gmeter */
+  const P = GM.pxPerG, X = x => 240 + x * P, Y = y => 240 + y * P, pk = gv.peak;
+  const pos = { brake: [0, -pk.brake], accel: [0, pk.accel], left: [-pk.left, 0], right: [pk.right, 0] }, peaks = {};
+  for (const k in pos) peaks[k] = { x: X(pos[k][0]), y: Y(pos[k][1]), turned: k === 'left' || k === 'right', on: Math.hypot(pos[k][0], pos[k][1]) > GM.peakShowG };
+  const tt = gv.ready ? gv.total.toFixed(2) : null, mx = Math.max(pk.brake, pk.accel, pk.left, pk.right);
+  return { dot: gv.ready, dotX: X(gv.x), dotY: Y(gv.y), trail: gv.ready ? gv.trail.map(p => [X(p[1]), Y(p[2])]) : [], peaks,
+    int: tt ? tt[0] : '—', dot2: tt ? '.' : '', num: tt ? tt.slice(2) : '', peakText: peaksReset ? 'PEAKS RESET' : (mx > GM.peakShowG ? 'PEAK ' + mx.toFixed(2) + ' G' : '') };
+}
+const v3 = { dot: (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2], sub: (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]], add: (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]],
+  mul: (a, k) => [a[0]*k, a[1]*k, a[2]*k], len: a => Math.hypot(a[0], a[1], a[2]), norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; },
+  cross: (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]] };
+function motionCreate(){ return { gm: GMeter.create(), up: null, upAtCal: null, fwd: null, F: [0,0,0], W: 0, n: 0, acc: [0,0,0], accN: 0, lastV: null, lastVt: null, status: 'waiting', resetUntil: 0 }; }
+function motionReading(m, e, t){
+  const ag = e.accelerationIncludingGravity, a0 = e.acceleration;
+  if (!ag || ag.x == null) return;
+  const g3 = [ag.x, ag.y, ag.z];
+  const lin = a0 && a0.x != null ? [a0.x, a0.y, a0.z] : null;
+  const grav = lin ? v3.sub(g3, lin) : g3;                      /* gravity's reaction points up */
+  m.up = m.up ? v3.norm(v3.add(m.up, v3.mul(v3.sub(v3.norm(grav), m.up), 0.02))) : v3.norm(grav);
+  const a = lin || v3.sub(g3, v3.mul(m.up, 9.81));
+  const ah = v3.sub(a, v3.mul(m.up, v3.dot(a, m.up)));           /* the horizontal part */
+  m.acc = v3.add(m.acc, ah); m.accN++;
+  if (m.fwd && m.upAtCal && v3.dot(m.up, m.upAtCal) < Math.cos(20 * Math.PI / 180)) { m.fwd = null; m.F = [0,0,0]; m.W = 0; m.n = 0; m.status = 'moved'; GMeter.update(m.gm, null, t); }
+  if (!m.fwd) { GMeter.update(m.gm, null, t); return; }
+  const right = v3.cross(m.fwd, m.up);
+  GMeter.update(m.gm, { lon: v3.dot(ah, m.fwd) / 9.81, lat: v3.dot(ah, right) / 9.81 }, t);
+}
+function motionGps(m, speedMs, t){   /* each GPS fix with a speed: learn "forward" from speeding up and slowing down */
+  if (speedMs == null || !m.up) { m.acc = [0,0,0]; m.accN = 0; return; }
+  if (m.lastV != null) {
+    const dt = (t - m.lastVt) / 1000;
+    if (dt > 0.3 && dt < 4 && m.accN > 5 && (speedMs > 2 || m.lastV > 2)) {
+      const dvdt = (speedMs - m.lastV) / dt, mean = v3.mul(m.acc, 1 / m.accN);
+      if (Math.abs(dvdt) > 0.6) { m.F = v3.add(m.F, v3.mul(mean, dvdt)); m.W += v3.len(mean) * Math.abs(dvdt); m.n++; }
+      const Fh = v3.sub(m.F, v3.mul(m.up, v3.dot(m.F, m.up)));
+      if (!m.fwd && m.n >= 5 && v3.len(Fh) > 0.5 * m.W) { m.fwd = v3.norm(Fh); m.upAtCal = m.up.slice(); m.status = 'live'; }
+    }
+  }
+  m.lastV = speedMs; m.lastVt = t; m.acc = [0,0,0]; m.accN = 0;
+}
+function dialHtml(){
+  return `<div class="gdial" id="gdial" aria-label="G-meter. Press and hold to reset the peaks."><img src="gmeter_bg.jpg" alt=""><svg viewBox="0 0 480 480" aria-hidden="true">
+    ${['brake','accel','left','right'].map(k => `<rect id="pk_${k}" x="-7" y="-1" width="14" height="2" rx="1" fill="#BFC2C7" transform="translate(240 240)" opacity="0"/>`).join('')}
+    <polyline id="gTrail" fill="none" stroke="#E3E6E8" stroke-opacity=".35" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points=""/>
+    <g id="gDot" transform="translate(240 240)" style="opacity:0"><circle r="9" fill="#FEFEFE" stroke="#000" stroke-opacity=".7" stroke-width="2"/></g>
+    <text x="240" y="413" text-anchor="middle" font-family="Michroma" font-size="24" fill="#F2F4F6"><tspan id="gmInt">—</tspan><tspan id="gmDot" font-family="Helvetica,Arial" font-weight="700" font-size="26"></tspan><tspan id="gmNum"></tspan><tspan font-size="12" fill="#BFC2C7" dx="5">G</tspan></text>
+    <defs><path id="pkArc" d="M80.5,304.4 A172,172 0 0 0 175.6,399.5"/></defs>
+    <text font-family="Michroma" font-size="12" fill="#BFC2C7" letter-spacing=".4"><textPath href="#pkArc" startOffset="50%" text-anchor="middle"><tspan id="gmPeak"></tspan></textPath></text></svg></div>`;
+}
+function drawDial(){
+  const r = S.rec; if (!r || !document.getElementById('gdial')) return;
+  const m = r.motion, now = performance.now();
+  if (r.demoG) GMeter.update(m.gm, { lon: 0.32 * Math.sin(now / 1700), lat: 0.45 * Math.sin(now / 2300 + 1) }, now);
+  const w = gmeterView(GMeter.view(m.gm, now), now < m.resetUntil), $ = id => document.getElementById(id);
+  $('gDot').setAttribute('transform', `translate(${w.dotX.toFixed(1)} ${w.dotY.toFixed(1)})`); $('gDot').style.opacity = w.dot ? 1 : 0;
+  $('gTrail').setAttribute('points', w.trail.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
+  for (const k in w.peaks) { const q = w.peaks[k], el = $('pk_' + k); el.setAttribute('transform', `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${q.turned ? 90 : 0})`); el.setAttribute('opacity', q.on ? 1 : 0); }
+  $('gmInt').textContent = w.int; $('gmDot').textContent = w.dot2; $('gmNum').textContent = w.num;
+  $('gmPeak').textContent = w.peakText || ({ waiting: 'DRIVE OFF TO START', moved: 'PHONE MOVED: DRIVE ON', off: 'MOTION SENSOR OFF', live: '' })[m.status] || '';
+  r.raf = requestAnimationFrame(drawDial);
+}
+function bindDial(){
+  const d = document.getElementById('gdial'); if (!d) return; let t;
+  d.onpointerdown = () => { t = setTimeout(() => { GMeter.resetPeaks(S.rec.motion.gm); S.rec.motion.resetUntil = performance.now() + 1200; }, 600); };
+  d.onpointerup = d.onpointerleave = d.onpointercancel = () => clearTimeout(t);
+}
+
 function recordView(){
   const r = S.rec;
-  $app.innerHTML = head() + `<div class="wrap"><h2>My drives</h2>
-    <p class="mute">Uses your phone’s GPS. Keep the app open with the screen on, and the phone in a mount. Your first run on each pass sets its timing lines.</p>
+  $app.innerHTML = head() + `<div class="wrap">${r ? '' : '<h2>My drives</h2>'}
+    ${r ? '' : '<p class="mute">Uses your phone’s GPS and motion sensor. Phone in a fixed mount, app open, screen on. While you record, your G-meter runs on top; press and hold it to reset the peaks.</p>'}
     <div class="card" style="text-align:center">
+      ${r ? dialHtml() : ''}
       <div class="big" id="spd">${r ? '0' : '–'}</div><div class="mute">km/h</div>
       <div class="gauge"><div><b id="tm">0:00</b><span>time</span></div><div><b id="ds">0.0</b><span>km</span></div><div><b id="mx">0</b><span>top km/h</span></div></div>
       <p class="mute" id="gs">${r ? '<span class="rec-dot"></span>Recording' : 'Ready'}</p>
@@ -431,7 +507,7 @@ function recordView(){
          <p></p><button id="go" style="width:100%">Start recording</button>`}
     </div>${r ? '' : '<h3 class="rye" style="font-size:20px;margin:24px 0 6px;color:var(--red2)">Past drives</h3><div id="pd"><p class="empty">Loading…</p></div>'}</div>`;
   bindSignout();
-  if (r) { document.getElementById('stop').onclick = stopRec; paintRec(); }
+  if (r) { document.getElementById('stop').onclick = stopRec; paintRec(); bindDial(); cancelAnimationFrame(r.raf); r.raf = requestAnimationFrame(drawDial); }
   else { document.getElementById('go').onclick = startRec; pastDrives(); }
 }
 const stars = n => n ? '<span style="color:var(--red2);letter-spacing:2px">' + '★'.repeat(n) + '</span><span style="color:#444;letter-spacing:2px">' + '★'.repeat(5 - n) + '</span>' : '';
@@ -464,6 +540,7 @@ async function myDriveView(id){
     <div class="gauge"><div><b>${((d.distance_m || 0) / 1000).toFixed(1)}</b><span>km</span></div>
       <div><b>${d.ended_at ? fmtDur((new Date(d.ended_at) - new Date(d.started_at)) / 1000) : '–'}</b><span>time</span></div>
       <div><b>${d.max_speed_kmh != null ? Math.round(d.max_speed_kmh) : '–'}</b><span>top km/h</span></div></div>
+    ${d.peak_brake_g != null ? `<div class="gauge"><div><b>${(+d.peak_brake_g).toFixed(2)}</b><span>peak braking G</span></div><div><b>${(+d.peak_corner_g).toFixed(2)}</b><span>peak cornering G</span></div><div><b>${(+d.peak_accel_g).toFixed(2)}</b><span>peak accel G</span></div></div>` : ''}
     ${d.rating ? `<p>${stars(d.rating)}</p>` : ''}${d.notes ? `<div class="card" style="white-space:pre-line">${esc(d.notes)}</div>` : ''}
     <p class="mute">Only you and the club admins see this drive.</p>
     <button class="sm ghost" id="dd">Delete this drive</button>`;
@@ -488,13 +565,22 @@ async function myDriveView(id){
 }
 async function startRec(){
   if (!('geolocation' in navigator)) return alertBox('This phone can’t share its location with the browser.');
-  S.rec = { car_id: document.getElementById('car').value || null, start: Date.now(), pts: [], dist: 0, max: 0, spd: 0, wl: null };
+  let motionOk = 'DeviceMotionEvent' in window;
+  if (motionOk && !DEMO && typeof DeviceMotionEvent.requestPermission === 'function') {   /* iPhone: asks once, on this tap */
+    try { motionOk = (await DeviceMotionEvent.requestPermission()) === 'granted'; } catch (e) { motionOk = false; }
+  }
+  S.rec = { car_id: document.getElementById('car').value || null, start: Date.now(), pts: [], dist: 0, max: 0, spd: 0, wl: null, motion: motionCreate() };
+  if (DEMO) { S.rec.demoG = true; S.rec.motion.status = 'live'; }
+  else if (motionOk) { S.rec.onMotion = e => S.rec && motionReading(S.rec.motion, e, performance.now()); window.addEventListener('devicemotion', S.rec.onMotion); }
+  else S.rec.motion.status = 'off';
   try { S.rec.wl = await navigator.wakeLock?.request('screen'); } catch (e) {}
   S.rec.watch = navigator.geolocation.watchPosition(p => {
     const r = S.rec; if (!r) return; const c = p.coords;
     const pt = { t: p.timestamp, lat: +c.latitude.toFixed(6), lng: +c.longitude.toFixed(6), acc: Math.round(c.accuracy), spd: c.speed != null ? +(c.speed*3.6).toFixed(1) : null, alt: c.altitude != null ? Math.round(c.altitude) : null };
     const last = r.pts[r.pts.length - 1];
     if (c.accuracy <= 30 && last) { const d = haversine(last, pt); if (d < 500) r.dist += d; }
+    motionGps(r.motion, c.speed, performance.now());
+    const gv = GMeter.view(r.motion.gm, performance.now()); if (gv.ready) { pt.gx = +gv.x.toFixed(2); pt.gy = +gv.y.toFixed(2); }
     r.pts.push(pt); r.spd = pt.spd ?? 0; if (c.accuracy <= 30 && pt.spd != null) r.max = Math.max(r.max, pt.spd);
     paintRec();
   }, err => { const g = document.getElementById('gs'); if (g) g.textContent = err.code === 1 ? 'Location is blocked. Allow it for this site in your phone settings.' : 'Waiting for GPS…'; },
@@ -510,6 +596,8 @@ function paintRec(){
 }
 function stopRec(){
   const r = S.rec; navigator.geolocation.clearWatch(r.watch); clearInterval(r.tick); try { r.wl?.release(); } catch (e) {}
+  if (r.onMotion) window.removeEventListener('devicemotion', r.onMotion); cancelAnimationFrame(r.raf);
+  const pk = r.motion.gm.peak, hadG = r.motion.status === 'live' || r.demoG;
   r.end = Date.now();
   let rating = 0;
   $app.innerHTML = head() + `<div class="wrap"><h2>Save the drive</h2><div class="card">
@@ -530,12 +618,14 @@ function stopRec(){
   document.getElementById('sv').onclick = async () => {
     const sv = document.getElementById('sv'), se = document.getElementById('se'); sv.disabled = true; se.textContent = 'Saving…';
     const id = crypto.randomUUID(), path = `${S.user.id}/${id}.json`;
-    const blob = new Blob([JSON.stringify({ version: 1, source: 'phone', points: r.pts })], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: 2, source: 'phone', g: hadG ? { method: 'gauge gmeter.js, phone motion sensor', peak: pk } : null, points: r.pts })], { type: 'application/json' });
     const up = await sb.storage.from('drive-logs').upload(path, blob, { contentType: 'application/json' });
     if (up.error) { sv.disabled = false; return se.textContent = 'Couldn’t upload the track: ' + up.error.message; }
     const { error } = await sb.from('drives').insert({ id, member_id: S.user.id, car_id: r.car_id, started_at: new Date(r.start).toISOString(), ended_at: new Date(r.end).toISOString(),
       distance_m: Math.round(r.dist), max_speed_kmh: Math.round(r.max*10)/10, rating: rating || null, notes: document.getElementById('nt').value.trim() || null,
-      log_path: path, group_drive_id: document.getElementById('gd')?.value || null });
+      log_path: path, group_drive_id: document.getElementById('gd')?.value || null,
+      peak_brake_g: hadG ? Math.min(1.5, +pk.brake.toFixed(2)) : null, peak_accel_g: hadG ? Math.min(1.5, +pk.accel.toFixed(2)) : null,
+      peak_corner_g: hadG ? Math.min(1.5, +Math.max(pk.left, pk.right).toFixed(2)) : null });
     if (error) { sv.disabled = false; return se.textContent = error.message; }
     S.rec = null;
     $app.innerHTML = head() + `<div class="wrap"><div class="card" style="text-align:center"><h2 style="margin-top:0">Drive saved</h2><p>${(r.dist/1000).toFixed(1)} km in ${fmtDur((r.end-r.start)/1000)}.</p><a href="#mydrive-${esc(id)}">See the route</a></div></div>`;

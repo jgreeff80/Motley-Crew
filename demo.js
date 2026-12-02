@@ -18,7 +18,7 @@ window.MCDemo = (() => {
       { id: 'cc6', make: 'Porsche', model: 'Cayenne', variant: '958.1 S Diesel', model_year: 2014, nickname: null, photo_path: null, owner: { display_name: 'Low' } }
     ],
     myDrives: [
-      { id: 'md1', started_at: at(-3, 8, 10), ended_at: at(-3, 9, 25), distance_m: 48200, max_speed_kmh: 104.3, rating: 5, notes: 'Perfect morning, flat sea, almost no traffic on Clarence Drive.', car_id: 'car-1', group_drive_id: 'd-last', log_path: 'demo/clarence.json' },
+      { id: 'md1', started_at: at(-3, 8, 10), ended_at: at(-3, 9, 25), distance_m: 48200, max_speed_kmh: 104.3, rating: 5, notes: 'Perfect morning, flat sea, almost no traffic on Clarence Drive.', car_id: 'car-1', group_drive_id: 'd-last', log_path: 'demo/clarence.json', peak_brake_g: 0.48, peak_accel_g: 0.31, peak_corner_g: 0.55 },
       { id: 'md2', started_at: at(-17, 7, 40), ended_at: at(-17, 9, 5), distance_m: 61700, max_speed_kmh: 98.1, rating: 4, notes: 'Bainskloof with Sam. Roadworks near the top.', car_id: 'car-1', group_drive_id: null, log_path: 'demo/clarence.json' },
       { id: 'md3', started_at: at(-31, 16, 20), ended_at: at(-31, 17, 0), distance_m: 22400, max_speed_kmh: 87.6, rating: 3, notes: null, car_id: 'car-1', group_drive_id: null, log_path: 'demo/clarence.json' }
     ],
@@ -138,7 +138,7 @@ window.MCDemo = (() => {
     { hash: 'passes', title: 'Welcome to the Motley Crew app', text: 'This is a demo with sample data, so tap around freely: nothing is saved. Follow the steps here, then join for real at the end.' },
     { hash: 'garage', title: '1. Add your car', text: 'This is the Motley Crew garage: your cars at the top, the whole crew’s below. Tap Add a car and pick the make, model and generation, with a photo.' },
     { hash: 'drives', title: '2. Say if you’re in', text: 'Every club drive is posted here and shared to WhatsApp. Tap I’m in, Maybe or Can’t make it, and open the route in Google Maps.' },
-    { hash: 'record', title: '3. Record your drives', text: 'On the day: phone in a mount, screen on, tap Start recording. All your past drives are listed below it: tap one to see the route on a map. Only you and the club admins see them.' },
+    { hash: 'record', title: '3. Record your drives', text: 'On the day: phone in a mount, screen on, tap Start recording. Your G-meter from the gauge runs on top (try it). All your past drives are listed below it: tap one to see the route on a map. Only you and the club admins see them.' },
     { hash: 'passes', title: '4. Your passes', text: 'Your best time on Clarence Drive, Bainskloof and Du Toitskloof. Tap Leaderboard: the crew sees positions only, never times. Scenic drives, not races.' },
     { hash: 'drive-d-last', title: '5. The awards', text: 'After each drive the awards are announced: smoothest, most consistent, hardest braking and a few more. Scroll down to see last Sunday’s.' },
     { hash: null, title: 'Ready? Join the crew', text: 'Sign up with your name and email. A club admin approves you, then you add your car.', join: true }
