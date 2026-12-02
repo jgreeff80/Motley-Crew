@@ -22,7 +22,7 @@
 :root{--bg:#0b0b0b;--card:#161616;--line:#2a2a2a;--ink:#f4f1ec;--mute:#9a958e;--red:#bf1e2e;--red2:#e0303f;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;
+body{margin:0;background:#050505;color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;
   padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 h1,h2,.rye{font-family:Rye,Georgia,serif;font-weight:400;letter-spacing:.01em;line-height:1.05;margin:0}
 h1{font-size:clamp(30px,8vw,44px);color:var(--red2)}
@@ -75,6 +75,12 @@ tr.me td{color:#fff;font-weight:700}
 .gauge span{font-size:12px;color:var(--mute)}
 .stars button{background:transparent;color:#555;font-size:30px;padding:0 4px;min-height:44px}
 .stars button.on{color:var(--red2)}
+
+/* honeycomb on black, as on the gauge dial; a soft vignette darkens the edges */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse 120% 90% at 50% 30%,rgba(5,5,5,0) 0%,rgba(5,5,5,.55) 70%,#050505 100%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22.52' height='39.00' viewBox='0 0 22.52 39.00'%3E%3Cpath d='M11.26 -13.00 L22.52 -6.50 L22.52 6.50 L11.26 13.00 L-0.00 6.50 L0.00 -6.50Z M0.00 6.50 L11.26 13.00 L11.26 26.00 L0.00 32.50 L-11.26 26.00 L-11.26 13.00Z M22.52 6.50 L33.77 13.00 L33.77 26.00 L22.52 32.50 L11.26 26.00 L11.26 13.00Z M11.26 26.00 L22.52 32.50 L22.52 45.50 L11.26 52.00 L-0.00 45.50 L0.00 32.50Z' fill='none' stroke='%231d1d1d' stroke-width='1.6'/%3E%3C/svg%3E") #070707;background-size:auto,22.52px 39.00px}
+.card{background:rgba(20,20,20,.9);box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
+header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .hidden{display:none!important}
 .gdial{position:relative;width:min(86vw,420px);aspect-ratio:1;margin:0 auto 14px;border-radius:50%;overflow:hidden;background:#000;touch-action:none;-webkit-user-select:none;user-select:none}
 .gdial img,.gdial svg{position:absolute;inset:0;width:100%;height:100%}
