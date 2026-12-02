@@ -13,7 +13,7 @@
 <title>Motley Crew Car Club</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Rye&family=Michroma&family=Russo+One&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Michroma&family=Russo+One&family=IBM+Plex+Mono&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: the club's own patch: loud, black, red, white; a garage noticeboard, not a dashboard
    IDEA: a timing sheet pinned up in the clubhouse
@@ -36,7 +36,8 @@ header.top{display:flex;align-items:center;gap:14px;padding:calc(14px + env(safe
 #splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#050505;transition:opacity 1.2s ease}
 #splash img{width:min(70vw,320px);aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 6px #000,0 0 0 8px var(--sp,#bf1e2e);animation:spin 1.2s ease both;transition:opacity .3s}
 #splash .powered{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:6px;opacity:0;animation:spin 1s .6s ease forwards}
-#splash .powered img{height:72px;width:auto;max-width:60vw;border-radius:0;box-shadow:none;animation:none}
+#splash .powered img{height:60px;width:auto;max-width:60vw;border-radius:0;box-shadow:none;animation:none}
+#splash .powered b{font:400 17px/1 "IBM Plex Mono",ui-monospace,Menlo,monospace;color:#f2f2f2;letter-spacing:0;margin-top:2px}
 #splash .powered span{font:600 11px/1 Archivo,system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#9a9ca0}
 #splash.out{opacity:0;pointer-events:none}
 @keyframes spin{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
@@ -141,7 +142,7 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><img id="splashImg" alt=""><div class="powered"><span>Powered by</span><img src="umbrella-logo.png" alt="theUmbrella"></div></div>
+<div id="splash" aria-hidden="true"><img id="splashImg" alt=""><div class="powered"><span>Powered by</span><img src="umbrella-mark.svg" alt=""><b>theUmbrella</b></div></div>
 <script>/* start-up splash: the club's badge, then fade into the app */
 (() => { let l = null, a = null; try { l = localStorage.getItem('mc_logo'); a = localStorage.getItem('mc_accent'); } catch (e) {}
   const q = new URLSearchParams(location.search).get('club'); if (q && q !== (() => { try { return localStorage.getItem('mc_club'); } catch (e) { return null; } })()) l = null;
