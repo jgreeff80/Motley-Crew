@@ -119,7 +119,7 @@ const ICON = {
 const LABEL = { passes:'Passes', drives:'Group drives', record:'Record', garage:'Garage', crew:'Crew' };
 function tabs(){
   const list = ['passes','drives','record','garage'].concat(S.me?.role === 'admin' ? ['crew'] : []);
-  const cur = location.hash.slice(1) || 'passes';
+  let cur = location.hash.slice(1) || 'passes'; if (cur.startsWith('drive-')) cur = 'drives';
   $tabs.style.setProperty('--n', list.length);
   $tabs.innerHTML = list.map(k => `<a href="#${k}" class="${k===cur?'cur':''}">${ICON[k]}${LABEL[k]}</a>`).join('');
   $tabs.classList.remove('hidden');
@@ -206,30 +206,97 @@ async function leaderboard(id, title){
 }
 
 /* ---------- group drives ---------- */
-async function drivesView(){
+const AWARDS = [
+  { k:'smoothest', t:'Smoothest', d:'Silkiest inputs all day' },
+  { k:'most_consistent', t:'Most consistent', d:'Same rhythm, pass after pass' },
+  { k:'fastest', t:'Quickest through the passes', d:'Within the rules of the road' },
+  { k:'hardest_braking', t:'Hardest braking', d:'Late on the anchors' },
+  { k:'most_jerky', t:'Most jerky', d:'The coffee-spiller' },
+  { k:'slowest', t:'Tail-end Charlie', d:'Brought up the rear' }
+];
+const AW = Object.fromEntries(AWARDS.map(a => [a.k, a]));
+const TROPHY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>';
+const driveLink = id => location.origin + location.pathname + '#drive-' + id;
+
+async function drivesView(focus){
   $app.innerHTML = head() + `<div class="wrap"><div class="row"><h2>Group drives</h2><button class="sm sp" id="nw">Plan a drive</button></div><div id="gl"><p class="empty">Loading…</p></div></div>`;
   bindSignout(); document.getElementById('nw').onclick = planDrive;
-  const since = new Date(Date.now() - 30*864e5).toISOString();
-  const { data } = await sb.from('group_drives')
-    .select('*, organiser:profiles!group_drives_organiser_id_fkey(display_name), group_drive_rsvps(member_id,status,car_id, profiles(display_name)), group_drive_segments(position, segments(name,direction))')
-    .gte('starts_at', since).order('starts_at');
-  const now = Date.now();
-  document.getElementById('gl').innerHTML = (data || []).map(g => {
+  const since = new Date(Date.now() - 60*864e5).toISOString();
+  const { data, error } = await sb.from('group_drives')
+    .select('*, organiser:profiles!group_drives_organiser_id_fkey(display_name), group_drive_rsvps(member_id,status,car_id, profiles(display_name)), group_drive_segments(position, segments(name,direction)), group_drive_awards(award,winner_name,car,note)')
+    .gte('starts_at', since).order('starts_at', { ascending: false });
+  if (error) { document.getElementById('gl').innerHTML = '<p class="err">Couldn’t load the drives. Try again.</p>'; return; }
+  const now = Date.now(), admin = S.me.role === 'admin';
+  const list = data || [];
+  /* coming-up drives first (soonest first), then finished ones (latest first) */
+  const up = list.filter(g => new Date(g.starts_at) >= now - 6*36e5).reverse(), done = list.filter(g => new Date(g.starts_at) < now - 6*36e5);
+  const card = g => {
+    const past = new Date(g.starts_at) < now - 6*36e5;
     const going = g.group_drive_rsvps.filter(r => r.status==='going'), maybe = g.group_drive_rsvps.filter(r => r.status==='maybe');
-    const myR = g.group_drive_rsvps.find(r => r.member_id === S.user.id)?.status, past = new Date(g.starts_at) < now;
+    const myR = g.group_drive_rsvps.find(r => r.member_id === S.user.id)?.status;
     const passes = g.group_drive_segments.sort((a,b)=>a.position-b.position).map(x => x.segments ? `${x.segments.name} (${x.segments.direction})` : '').filter(Boolean);
-    return `<div class="card"><div class="row"><span class="pill ${past?'':'red'}">${past?'Done':'Coming up'}</span><span class="mute">${fmtDate(g.starts_at)}</span></div>
+    const won = Object.fromEntries(g.group_drive_awards.map(a => [a.award, a]));
+    const awardsBlock = past
+      ? (g.group_drive_awards.length
+          ? `<h3 class="rye" style="font-size:20px;margin:16px 0 6px;color:var(--red2)">The awards</h3>${AWARDS.filter(a => won[a.k]).map(a => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span style="color:var(--red2)">${TROPHY}</span><div><div style="font-weight:600">${esc(a.t)}</div><div class="mute">${esc(a.d)}</div></div><div class="sp" style="text-align:right"><div style="font-weight:800">${esc(won[a.k].winner_name)}</div><div class="mute">${esc(won[a.k].car || '')}</div></div></div>${won[a.k].note ? `<p class="mute" style="margin:0 0 6px 34px">“${esc(won[a.k].note)}”</p>` : ''}`).join('')}`
+          : `<p class="mute">Awards coming soon.</p>`) + (admin ? `<button class="sm ghost" data-aw="${esc(g.id)}" style="margin-top:8px">${g.group_drive_awards.length ? 'Edit awards' : 'Announce awards'}</button>` : '')
+      : `<p class="mute" style="margin-top:10px">Up for grabs: ${AWARDS.map(a => esc(a.t)).join(' · ')}. Announced here after the drive. No times or speeds are shown.</p>`;
+    return `<div class="card" id="drive-${esc(g.id)}"><div class="row"><span class="pill ${past?'':'red'}">${past?'Done':'Coming up'}</span><span class="mute">${fmtDate(g.starts_at)}</span></div>
       <h2 style="margin:10px 0 4px">${esc(g.title)}</h2>
       ${g.meet_point ? `<p><b>Meet:</b> ${esc(g.meet_point)}</p>` : ''}${passes.length ? `<p><b>Passes:</b> ${esc(passes.join(', '))}</p>` : ''}
       ${g.description ? `<p class="mute">${esc(g.description)}</p>` : ''}
-      <p class="mute">Going (${going.length}): ${esc(going.map(r => r.profiles?.display_name).join(', ') || 'nobody yet')}${maybe.length ? ` · Maybe: ${esc(maybe.map(r => r.profiles?.display_name).join(', '))}` : ''}</p>
-      ${past ? '' : `<div class="seg">${['going','maybe','not_going'].map(s => `<button class="sm ${myR===s?'on':'ghost'}" data-g="${esc(g.id)}" data-s="${s}">${{going:'I’m in',maybe:'Maybe',not_going:'Can’t make it'}[s]}</button>`).join('')}</div>`}
-    </div>`; }).join('') || '<p class="empty">No drives planned. Plan the first one.</p>';
+      <p class="mute">${past ? 'Drove' : 'Going'} (${going.length}): ${esc(going.map(r => r.profiles?.display_name).join(', ') || 'nobody yet')}${!past && maybe.length ? ` · Maybe: ${esc(maybe.map(r => r.profiles?.display_name).join(', '))}` : ''}</p>
+      ${past ? '' : `<div class="seg">${['going','maybe','not_going'].map(s => `<button class="sm ${myR===s?'on':'ghost'}" data-g="${esc(g.id)}" data-s="${s}">${{going:'I’m in',maybe:'Maybe',not_going:'Can’t make it'}[s]}</button>`).join('')}</div>
+        <p style="margin-top:10px"><a class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`🏁 ${g.title}\n${fmtDate(g.starts_at)}${g.meet_point ? '\nMeet: ' + g.meet_point : ''}\n\nTap to say if you're in:\n${driveLink(g.id)}`)}">Share to WhatsApp</a></p>`}
+      ${awardsBlock}
+    </div>`; };
+  document.getElementById('gl').innerHTML = (up.length || done.length)
+    ? (up.length ? up.map(card).join('') : '<p class="empty">No drives coming up. Plan the next one.</p>') + (done.length ? `<h2>Past drives</h2>${done.map(card).join('')}` : '')
+    : '<p class="empty">No drives planned. Plan the first one.</p>';
   document.querySelectorAll('[data-g]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     await sb.from('group_drive_rsvps').upsert({ group_drive_id: b.dataset.g, member_id: S.user.id, status: b.dataset.s, car_id: S.cars[0]?.id || null, updated_at: new Date().toISOString() });
-    drivesView();
+    drivesView(b.dataset.g);
   });
+  document.querySelectorAll('[data-aw]').forEach(b => b.onclick = () => awardsForm(list.find(g => g.id === b.dataset.aw)));
+  if (focus) document.getElementById('drive-' + focus)?.scrollIntoView({ block: 'start' });
+}
+
+async function awardsForm(g){
+  const going = g.group_drive_rsvps.filter(r => r.status === 'going');
+  const won = Object.fromEntries(g.group_drive_awards.map(a => [a.award, a]));
+  /* each driver's car for the drive: the RSVP car, else their first car */
+  const ids = going.map(r => r.member_id);
+  const { data: cars } = ids.length ? await sb.from('cars').select('id,owner_id,make,model,nickname').in('owner_id', ids) : { data: [] };
+  const carOf = r => { const c = (cars||[]).find(c => c.id === r.car_id) || (cars||[]).find(c => c.owner_id === r.member_id); return c ? carName(c) : ''; };
+  const opt = going.map(r => `<option value="${esc(r.member_id)}">${esc(r.profiles?.display_name || '')}</option>`).join('');
+  $app.innerHTML = head() + `<div class="wrap"><p><a href="#drives">← Group drives</a></p><h2>Awards: ${esc(g.title)}</h2>
+    <p class="mute">Pick a winner for each award, or leave it blank. Members see the winner, their car and your note, never times or speeds.</p>
+    <form class="card" id="af2">${AWARDS.map(a => `<label for="w-${a.k}" style="color:var(--ink);font-weight:600">${esc(a.t)}</label>
+      <select id="w-${a.k}"><option value="">No award</option>${opt}<option value="__other">Someone else…</option></select>
+      <input id="o-${a.k}" class="hidden" placeholder="Their name" style="margin-top:8px">
+      <input id="n-${a.k}" placeholder="Short note (optional)" style="margin-top:8px" maxlength="120">`).join('')}
+      <p class="err" id="ae2"></p><button style="width:100%">Announce to the crew</button></form></div>`;
+  bindSignout();
+  AWARDS.forEach(a => {
+    const sel = document.getElementById('w-' + a.k), oth = document.getElementById('o-' + a.k), w = won[a.k];
+    if (w) { const r = going.find(r => r.profiles?.display_name === w.winner_name); sel.value = r ? r.member_id : '__other'; if (!r) oth.value = w.winner_name; document.getElementById('n-' + a.k).value = w.note || ''; }
+    const sync = () => oth.classList.toggle('hidden', sel.value !== '__other'); sel.onchange = sync; sync();
+  });
+  document.getElementById('af2').onsubmit = async e => {
+    e.preventDefault(); const err = document.getElementById('ae2'); err.textContent = 'Saving…';
+    const rows = [], clear = [];
+    for (const a of AWARDS) {
+      const v = document.getElementById('w-' + a.k).value, note = document.getElementById('n-' + a.k).value.trim() || null;
+      if (!v) { clear.push(a.k); continue; }
+      if (v === '__other') { const nm = document.getElementById('o-' + a.k).value.trim(); if (!nm) return err.textContent = `Type a name for ${a.t}, or choose No award.`;
+        rows.push({ group_drive_id: g.id, award: a.k, member_id: null, winner_name: nm, car: null, note }); }
+      else { const r = going.find(r => r.member_id === v); rows.push({ group_drive_id: g.id, award: a.k, member_id: v, winner_name: r.profiles?.display_name || '', car: carOf(r) || null, note }); }
+    }
+    if (rows.length) { const { error } = await sb.from('group_drive_awards').upsert(rows, { onConflict: 'group_drive_id,award' }); if (error) return err.textContent = error.message; }
+    if (clear.length) await sb.from('group_drive_awards').delete().eq('group_drive_id', g.id).in('award', clear);
+    location.hash = 'drive-' + g.id;
+  };
 }
 async function planDrive(){
   const { data: segs } = await sb.from('segments').select('id,name,direction').eq('is_active', true).order('name').order('direction');
@@ -249,7 +316,7 @@ async function planDrive(){
     const ids = [...document.querySelectorAll('#pf input[type=checkbox]:checked')].map((c, i) => ({ group_drive_id: data.id, segment_id: c.value, position: i + 1 }));
     if (ids.length) await sb.from('group_drive_segments').insert(ids);
     await sb.from('group_drive_rsvps').insert({ group_drive_id: data.id, member_id: S.user.id, status: 'going', car_id: S.cars[0]?.id || null });
-    location.hash = 'drives'; drivesView();
+    location.hash = 'drive-' + data.id;
   };
 }
 
@@ -468,7 +535,9 @@ async function crewView(){
 const VIEWS = { passes: passesView, drives: drivesView, record: recordView, garage: garageView, crew: crewView };
 function route(){
   if (!S.me || S.me.role === 'pending') return;
-  let k = location.hash.slice(1); if (!VIEWS[k] || (k==='crew' && S.me.role!=='admin')) k = 'passes';
+  let k = location.hash.slice(1);
+  if (k.startsWith('drive-')) { tabs(); window.scrollTo(0, 0); return drivesView(k.slice(6)); }
+  if (!VIEWS[k] || (k==='crew' && S.me.role!=='admin')) k = 'passes';
   tabs(); VIEWS[k](); window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
