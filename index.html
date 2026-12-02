@@ -81,6 +81,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:radial-gradient(ellipse 120% 90% at 50% 30%,rgba(5,5,5,0) 0%,rgba(5,5,5,.55) 70%,#050505 100%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22.52' height='39.00' viewBox='0 0 22.52 39.00'%3E%3Cpath d='M11.26 -13.00 L22.52 -6.50 L22.52 6.50 L11.26 13.00 L-0.00 6.50 L0.00 -6.50Z M0.00 6.50 L11.26 13.00 L11.26 26.00 L0.00 32.50 L-11.26 26.00 L-11.26 13.00Z M22.52 6.50 L33.77 13.00 L33.77 26.00 L22.52 32.50 L11.26 26.00 L11.26 13.00Z M11.26 26.00 L22.52 32.50 L22.52 45.50 L11.26 52.00 L-0.00 45.50 L0.00 32.50Z' fill='none' stroke='%231d1d1d' stroke-width='1.6'/%3E%3C/svg%3E") #070707;background-size:auto,22.52px 39.00px}
 .card{background:rgba(20,20,20,.9);box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
 header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.badge{position:absolute;top:4px;left:calc(50% + 6px);min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--red2);color:#fff;font:800 12px/20px Archivo,sans-serif;text-align:center}
 .hidden{display:none!important}
 .gdial{position:relative;width:min(86vw,420px);aspect-ratio:1;margin:0 auto 14px;border-radius:50%;overflow:hidden;background:#000;touch-action:none;-webkit-user-select:none;user-select:none}
 .gdial img,.gdial svg{position:absolute;inset:0;width:100%;height:100%}
@@ -135,8 +136,13 @@ function tabs(){
   const list = ['passes','drives','record','garage'].concat(S.me?.role === 'admin' ? ['crew'] : []);
   let cur = location.hash.slice(1) || 'passes'; if (cur.startsWith('drive-')) cur = 'drives'; if (cur.startsWith('mydrive-')) cur = 'record';
   $tabs.style.setProperty('--n', list.length);
-  $tabs.innerHTML = list.map(k => `<a href="#${k}" class="${k===cur?'cur':''}">${ICON[k]}${LABEL[k]}</a>`).join('');
+  $tabs.innerHTML = list.map(k => `<a href="#${k}" class="${k===cur?'cur':''}" style="position:relative">${ICON[k]}${LABEL[k]}${k === 'crew' && S.waiting ? `<span class="badge" aria-label="${S.waiting} waiting">${S.waiting}</span>` : ''}</a>`).join('');
   $tabs.classList.remove('hidden');
+}
+async function countWaiting(){   /* admins: how many sign-ups are waiting (shown on the Crew tab) */
+  if (S.me?.role !== 'admin') return;
+  const { count } = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'pending');
+  if ((count || 0) !== (S.waiting || 0)) { S.waiting = count || 0; tabs(); }
 }
 
 /* ---------- sign in ---------- */
@@ -173,8 +179,9 @@ function authView(mode = 'in', msg = ''){
 function pendingView(){
   $tabs.classList.add('hidden');
   $app.innerHTML = head() + `<div class="wrap"><div class="hero"><img src="logo.jpg" alt=""></div>
-  <div class="card" style="text-align:center"><h2 style="margin-top:0">Almost in</h2>
-  <p>Your account is waiting for a club admin to approve it. Pull down to refresh once you’ve had the nod.</p>
+  <div class="card" style="text-align:center">${S.me?.role === 'declined'
+    ? '<h2 style="margin-top:0">Not approved</h2><p>This account wasn’t approved for the club. If you think that’s a mistake, ask a club admin.</p>'
+    : '<h2 style="margin-top:0">Almost in</h2><p>Your account is waiting for a club admin to approve it. Pull down to refresh once you’ve had the nod.</p>'}
   <button class="ghost" id="rf">Check again</button></div></div>`;
   bindSignout(); document.getElementById('rf').onclick = boot;
 }
@@ -808,14 +815,25 @@ async function loadCars(){ const { data } = await sb.from('cars').select('*').eq
 async function crewView(){
   $app.innerHTML = head() + `<div class="wrap"><h2>The crew</h2><div id="cl"><p class="empty">Loading…</p></div></div>`;
   bindSignout();
-  const { data } = await sb.from('profiles').select('id,display_name,role,created_at').order('created_at');
-  const pend = (data||[]).filter(p => p.role==='pending'), mem = (data||[]).filter(p => p.role!=='pending');
-  document.getElementById('cl').innerHTML = `<h2 style="font-size:20px">Waiting for approval</h2>${pend.map(p => `<div class="card row"><div><b>${esc(p.display_name || 'No name')}</b><div class="mute">Joined ${fmtDate(p.created_at)}</div></div>
-    <button class="sm sp" data-ok="${esc(p.id)}">Approve</button></div>`).join('') || '<p class="mute">Nobody waiting.</p>'}
-    <h2 style="font-size:20px">Members (${mem.length})</h2><div class="card">${mem.map(p => `<div class="row" style="padding:6px 0"><span>${esc(p.display_name)}</span>${p.role==='admin'?'<span class="pill red">Admin</span>':''}
+  const [{ data: waiting }, { data: all }] = await Promise.all([sb.rpc('club_pending_members'), sb.from('profiles').select('id,display_name,role,created_at').order('created_at')]);
+  const pend = (waiting || []).filter(p => p.role === 'pending'), dec = (waiting || []).filter(p => p.role === 'declined');
+  const mem = (all || []).filter(p => p.role === 'member' || p.role === 'admin');
+  S.waiting = pend.length; tabs();
+  document.getElementById('cl').innerHTML = `<h3 class="rye" style="font-size:20px;margin:6px 0;color:var(--red2)">Waiting for approval${pend.length ? ` (${pend.length})` : ''}</h3>
+    ${pend.map(p => `<div class="card"><div style="font-weight:800;font-size:18px">${esc(p.display_name || 'No name given')}</div>
+      <div class="mute">${esc(p.email || '')} · signed up ${fmtDate(p.created_at)}</div>
+      <div class="row" style="margin-top:10px"><button class="sm" data-ok="${esc(p.id)}">Approve</button><button class="sm ghost" data-no="${esc(p.id)}">Decline</button></div></div>`).join('')
+      || '<p class="mute">Nobody waiting. Share the link and new sign-ups appear here.</p>'}
+    <h3 class="rye" style="font-size:20px;margin:24px 0 6px;color:var(--red2)">Members (${mem.length})</h3><div class="card">${mem.map(p => `<div class="row" style="padding:6px 0"><span>${esc(p.display_name)}</span>${p.role==='admin'?'<span class="pill red">Admin</span>':''}
       ${p.id === S.user.id ? '' : `<button class="sm ghost sp" data-role="${esc(p.id)}" data-to="${p.role==='admin'?'member':'admin'}">${p.role==='admin'?'Remove admin':'Make admin'}</button>`}</div>`).join('')}
-      <p class="mute" style="margin-top:8px">Admins can plan drives, approve members, announce awards and see everyone’s times.</p></div>`;
+      <p class="mute" style="margin-top:8px">Admins can plan drives, approve members, announce awards and see everyone’s times.</p></div>
+    ${dec.length ? `<details style="margin-top:16px"><summary class="mute">Declined (${dec.length})</summary><div class="card">${dec.map(p => `<div class="row" style="padding:6px 0"><span>${esc(p.display_name || 'No name')} <span class="mute">${esc(p.email || '')}</span></span>
+      <button class="sm ghost sp" data-ok="${esc(p.id)}">Approve after all</button></div>`).join('')}</div></details>` : ''}`;
   document.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { b.disabled = true; await sb.from('profiles').update({ role: 'member' }).eq('id', b.dataset.ok); crewView(); });
+  document.querySelectorAll('[data-no]').forEach(b => b.onclick = async () => {
+    if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to decline'; return; }
+    b.disabled = true; await sb.from('profiles').update({ role: 'declined' }).eq('id', b.dataset.no); crewView();
+  });
   document.querySelectorAll('[data-role]').forEach(b => b.onclick = async () => {
     if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to confirm'; return; }
     b.disabled = true; await sb.from('profiles').update({ role: b.dataset.to }).eq('id', b.dataset.role); crewView();
@@ -825,7 +843,7 @@ async function crewView(){
 /* ---------- routing ---------- */
 const VIEWS = { passes: passesView, drives: drivesView, record: recordView, garage: garageView, crew: crewView };
 function route(){
-  if (!S.me || S.me.role === 'pending') return;
+  if (!S.me || S.me.role === 'pending' || S.me.role === 'declined') return;
   let k = location.hash.slice(1);
   if (k.startsWith('drive-')) { tabs(); window.scrollTo(0, 0); return drivesView(k.slice(6)); }
   if (k.startsWith('mydrive-')) { tabs(); window.scrollTo(0, 0); return myDriveView(k.slice(8)); }
@@ -845,11 +863,12 @@ async function boot(){
     return document.getElementById('rt').onclick = boot;
   }
   S.me = me;
-  if (!me || me.role === 'pending') return pendingView();
+  if (!me || me.role === 'pending' || me.role === 'declined') return pendingView();
   await loadCars();
   if (!S.cars.length && !location.hash) location.hash = 'garage';
   route();
   if (DEMO && !S.tour) { S.tour = 1; MCDemo.tour(); }
+  if (S.me.role === 'admin' && !S.waitT) { countWaiting(); S.waitT = setInterval(countWaiting, 60000); }
 }
 let lastUid;
 sb.auth.onAuthStateChange((ev, session) => { const uid = session?.user?.id || null; if (uid !== lastUid) { lastUid = uid; boot(); } });
