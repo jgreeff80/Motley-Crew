@@ -35,6 +35,9 @@ header.top{display:flex;align-items:center;gap:14px;padding:calc(14px + env(safe
   border-bottom:3px solid var(--red);background:#000;position:sticky;top:0;z-index:5}
 #splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#050505;transition:opacity 1.2s ease}
 #splash img{width:min(70vw,320px);aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 6px #000,0 0 0 8px var(--sp,#bf1e2e);animation:spin 1.2s ease both;transition:opacity .3s}
+#splash .powered{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:8px;opacity:0;animation:spin 1s .6s ease forwards}
+#splash .powered img{height:40px;width:auto;max-width:60vw;border-radius:0;box-shadow:none;animation:none}
+#splash .powered span{font:600 11px/1 Archivo,system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#9a9ca0}
 #splash.out{opacity:0;pointer-events:none}
 @keyframes spin{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
 header.top img{width:48px;height:48px;border-radius:50%}
@@ -138,7 +141,7 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><img id="splashImg" alt=""></div>
+<div id="splash" aria-hidden="true"><img id="splashImg" alt=""><div class="powered"><img src="umbrella-logo.png" alt="" onerror="this.remove()"><span>Powered by The Umbrella</span></div></div>
 <script>/* start-up splash: the club's badge, then fade into the app */
 (() => { let l = null, a = null; try { l = localStorage.getItem('mc_logo'); a = localStorage.getItem('mc_accent'); } catch (e) {}
   const q = new URLSearchParams(location.search).get('club'); if (q && q !== (() => { try { return localStorage.getItem('mc_club'); } catch (e) { return null; } })()) l = null;
