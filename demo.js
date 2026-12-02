@@ -17,6 +17,11 @@ window.MCDemo = (() => {
       { id: 'cc5', make: 'Audi', model: 'R8', variant: 'Gen 2', model_year: 2019, nickname: null, photo_path: null, owner: { display_name: 'Anton' } },
       { id: 'cc6', make: 'Porsche', model: 'Cayenne', variant: '958.1 S Diesel', model_year: 2014, nickname: null, photo_path: null, owner: { display_name: 'Low' } }
     ],
+    myDrives: [
+      { id: 'md1', started_at: at(-3, 8, 10), ended_at: at(-3, 9, 25), distance_m: 48200, max_speed_kmh: 104.3, rating: 5, notes: 'Perfect morning, flat sea, almost no traffic on Clarence Drive.', car_id: 'car-1', group_drive_id: 'd-last', log_path: 'demo/clarence.json' },
+      { id: 'md2', started_at: at(-17, 7, 40), ended_at: at(-17, 9, 5), distance_m: 61700, max_speed_kmh: 98.1, rating: 4, notes: 'Bainskloof with Sam. Roadworks near the top.', car_id: 'car-1', group_drive_id: null, log_path: 'demo/clarence.json' },
+      { id: 'md3', started_at: at(-31, 16, 20), ended_at: at(-31, 17, 0), distance_m: 22400, max_speed_kmh: 87.6, rating: 3, notes: null, car_id: 'car-1', group_drive_id: null, log_path: 'demo/clarence.json' }
+    ],
     segments: [
       { id: 's1', name: 'Bainskloof Pass', direction: 'Wellington → Wolseley', region: 'Boland (R301/R303)', start_a_lat: 1, finish_a_lat: 1 },
       { id: 's2', name: 'Bainskloof Pass', direction: 'Wolseley → Wellington', region: 'Boland (R301/R303)', start_a_lat: null, finish_a_lat: null },
@@ -56,6 +61,8 @@ window.MCDemo = (() => {
     ]
   };
 
+  /* a rough sample route: Gordon's Bay along Clarence Drive to Kleinmond */
+  const TRACK = [[-34.158,18.866],[-34.168,18.861],[-34.181,18.852],[-34.195,18.842],[-34.208,18.836],[-34.222,18.829],[-34.238,18.823],[-34.252,18.822],[-34.266,18.818],[-34.281,18.815],[-34.298,18.817],[-34.312,18.826],[-34.328,18.835],[-34.343,18.852],[-34.352,18.880],[-34.358,18.910],[-34.356,18.945],[-34.350,18.980],[-34.342,19.010],[-34.338,19.030]];
   let toastT;
   function toast(msg) {
     let t = document.getElementById('demo-toast');
@@ -85,13 +92,15 @@ window.MCDemo = (() => {
       case 'my_segment_bests': return { data: data.bests, error: null };
       case 'segment_efforts': return { data: data.runs[st.filters.segment_id] || [], error: null };
       case 'group_drives': return { data: data.drives, error: null };
+      case 'drives': { const rows = data.myDrives.map(x => ({ ...x, group_drives: x.group_drive_id ? { title: data.drives.find(g => g.id === x.group_drive_id)?.title } : null }));
+        return st.filters.id ? { data: rows.find(x => x.id === st.filters.id) || null, error: null } : { data: rows, error: null }; }
       default: return { data: [], error: null };
     }
   }
   function from(table) {
     const st = { table, op: 'select', filters: {}, single: false, payload: null };
     const b = {
-      select() { return b; }, gte() { return b; }, neq(k, v) { st.neq = [k, v]; return b; }, in() { return b; }, order() { return b; },
+      select() { return b; }, gte() { return b; }, lte() { return b; }, neq(k, v) { st.neq = [k, v]; return b; }, in() { return b; }, order() { return b; },
       eq(k, v) { st.filters[k] = v; return b; },
       single() { st.single = true; return b; },
       insert(p) { st.op = 'insert'; st.payload = Array.isArray(p) ? p[0] : p; return b; },
@@ -118,7 +127,8 @@ window.MCDemo = (() => {
       },
       storage: { from: () => ({
         upload: () => { toast('Demo: photos aren’t uploaded'); return Promise.resolve({ data: {}, error: null }); },
-        createSignedUrls: () => Promise.resolve({ data: [], error: null }), remove: () => Promise.resolve({ data: [], error: null }) }) },
+        createSignedUrls: () => Promise.resolve({ data: [], error: null }), remove: () => Promise.resolve({ data: [], error: null }),
+        download: () => Promise.resolve({ data: new Blob([JSON.stringify({ points: TRACK.map(([lat, lng]) => ({ lat, lng, acc: 8 })) })]), error: null }) }) },
       functions: { invoke: (n, o) => Promise.resolve({ data: { url: o?.body?.url }, error: null }) }
     };
   }
@@ -128,7 +138,7 @@ window.MCDemo = (() => {
     { hash: 'passes', title: 'Welcome to the Motley Crew app', text: 'This is a demo with sample data, so tap around freely: nothing is saved. Follow the steps here, then join for real at the end.' },
     { hash: 'garage', title: '1. Add your car', text: 'This is the Motley Crew garage: your cars at the top, the whole crew’s below. Tap Add a car and pick the make, model and generation, with a photo.' },
     { hash: 'drives', title: '2. Say if you’re in', text: 'Every club drive is posted here and shared to WhatsApp. Tap I’m in, Maybe or Can’t make it, and open the route in Google Maps.' },
-    { hash: 'record', title: '3. Record your drive', text: 'On the day: phone in a mount, screen on, tap Start recording. Only you and the club admins see your speeds and distance.' },
+    { hash: 'record', title: '3. Record your drives', text: 'On the day: phone in a mount, screen on, tap Start recording. All your past drives are listed below it: tap one to see the route on a map. Only you and the club admins see them.' },
     { hash: 'passes', title: '4. Your passes', text: 'Your best time on Clarence Drive, Bainskloof and Du Toitskloof. Tap Leaderboard: the crew sees positions only, never times. Scenic drives, not races.' },
     { hash: 'drive-d-last', title: '5. The awards', text: 'After each drive the awards are announced: smoothest, most consistent, hardest braking and a few more. Scroll down to see last Sunday’s.' },
     { hash: null, title: 'Ready? Join the crew', text: 'Sign up with your name and email. A club admin approves you, then you add your car.', join: true }
