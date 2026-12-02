@@ -91,6 +91,7 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 .gtabs{display:flex;justify-content:center;gap:8px;margin:0 0 8px}.gtabs button{min-height:36px;padding:6px 14px;font-size:13px;background:transparent;border:1px solid #444;color:var(--ink)}.gtabs button.on{background:var(--ink);border-color:var(--ink);color:#000}
 .gpage .gdial{width:min(100%,420px)}
 .gswipe{font-size:12px;margin:-4px 0 10px}
+.mapsw{display:flex;background:rgba(0,0,0,.72);border:1px solid #444;border-radius:999px;padding:2px}.mapsw button{min-height:28px;padding:3px 12px;font-size:12px;background:transparent;color:#ddd}.mapsw button.on{background:var(--ink);color:#000}
 .grleg{display:flex;align-items:center;gap:8px;justify-content:center;font-size:12px;color:var(--mute);margin:8px 0 0}.grleg i{display:block;width:150px;height:6px;border-radius:3px;background:linear-gradient(90deg,#28d25a,#cfcfcf 50%,#ff2d2d)}.grleg i.spd{background:linear-gradient(90deg,#cfcfcf,#f5b324 50%,#ff2d2d)}
 .gdial img,.gdial svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .carpic{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px;background:#0f0f0f;display:block;margin-bottom:12px}
@@ -813,6 +814,7 @@ function bindDial(){
 }
 
 function recordView(){
+  if (S.rec?.end) return saveView(S.rec);   /* stopped but not saved yet: back to the save screen */
   const r = S.rec;
   $app.innerHTML = head() + `<div class="wrap">${r ? '' : '<h2>My drives</h2>'}
     ${r ? '' : '<p class="mute">Record any drive, on your own or with the crew. Uses your phone’s GPS and motion sensor. Phone in a fixed mount, app open, screen on. While you record, your G-meter runs on top; press and hold it to reset the peaks.</p>'}
@@ -827,7 +829,15 @@ function recordView(){
     </div>${r ? '' : '<h3 class="rye" style="font-size:20px;margin:24px 0 6px;color:var(--red2)">Past drives</h3><div id="pd"><p class="empty">Loading…</p></div>'}</div>`;
   bindSignout();
   if (r) { document.getElementById('stop').onclick = stopRec; paintRec(); bindDial(); cancelAnimationFrame(r.raf); r.raf = requestAnimationFrame(drawDial); }
-  else { const go = document.getElementById('go'); if (go) go.onclick = startRec; pastDrives(); }
+  else {
+    const go = document.getElementById('go'); if (go) go.onclick = startRec; pastDrives();
+    const c = keptCopy();
+    if (c && c.pts?.length > 1 && (!c.club || c.club === S.club?.slug)) {
+      document.querySelector('.wrap .card').insertAdjacentHTML('beforebegin', `<div class="card" id="kc" style="border-color:var(--red2)"><b>Unsaved drive</b><p class="mute" style="margin:4px 0 10px">${new Date(c.start).toLocaleString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}, ${(c.dist / 1000).toFixed(1)} km. It was kept on this phone because it wasn’t saved.</p><div class="row"><button id="kcs">Save it now</button><button class="ghost" id="kcd">Discard</button></div></div>`);
+      document.getElementById('kcs').onclick = () => saveView(restoreCopy(c));
+      const kd = document.getElementById('kcd'); kd.onclick = () => { if (kd.dataset.armed) { dropCopy(); document.getElementById('kc').remove(); } else { kd.dataset.armed = 1; kd.textContent = 'Tap again to discard'; } };
+    }
+  }
 }
 const stars = n => n ? '<span style="color:var(--red2);letter-spacing:2px">' + '★'.repeat(n) + '</span><span style="color:#444;letter-spacing:2px">' + '★'.repeat(5 - n) + '</span>' : '';
 async function pastDrives(){
@@ -878,7 +888,17 @@ async function myDriveView(id){
   if (!document.getElementById('map')) return;
   if (pts.length < 2) { $m.outerHTML = '<p class="mute">Not enough GPS points to draw this route.</p>'; return; }
   const map = L.map('map', { zoomControl: false, attributionControl: true });
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors © CARTO' }).addTo(map);
+  const base = { 'Map': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors © CARTO' }),
+    'Satellite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }) };
+  let baseName = hasOffRoad() ? 'Satellite' : 'Map'; try { baseName = localStorage.getItem('mc_mapbase') || baseName; } catch (e) {}
+  (base[baseName] || base.Map).addTo(map);
+  const sw = L.control({ position: 'topright' });
+  sw.onAdd = () => { const el = L.DomUtil.create('div', 'mapsw'); L.DomEvent.disableClickPropagation(el);
+    el.innerHTML = Object.keys(base).map(k => `<button type="button" data-k="${k}" class="${base[baseName] ? (k === baseName ? 'on' : '') : (k === 'Map' ? 'on' : '')}">${k}</button>`).join('');
+    el.querySelectorAll('button').forEach(b => b.onclick = () => { Object.values(base).forEach(l => map.removeLayer(l)); base[b.dataset.k].addTo(map);
+      el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('mc_mapbase', b.dataset.k); } catch (e) {} });
+    return el; };
+  sw.addTo(map);
   const line = L.polyline(pts, { color: '#000', weight: 7, opacity: .55 }).addTo(map);   /* dark edge under the coloured line */
   /* Off-road clubs (Cayenne): coloured by gradient. Road clubs (Motley Crew): coloured by speed. */
   let col = null, legend = '';
@@ -955,7 +975,7 @@ async function startRec(){
     paintRec();
   }, err => { const g = document.getElementById('gs'); if (g) g.textContent = err.code === 1 ? 'Location is blocked. Allow it for this site in your phone settings.' : 'Waiting for GPS…'; },
   { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
-  recordView(); S.rec.tick = setInterval(paintRec, 1000);
+  recordView(); S.rec.tick = setInterval(() => { paintRec(); if (S.rec && Date.now() - (S.rec.kept || 0) > 10000) { S.rec.kept = Date.now(); keepCopy(S.rec); } }, 1000);
 }
 function paintRec(){
   const r = S.rec; if (!r || !document.getElementById('tm')) return;
@@ -964,11 +984,31 @@ function paintRec(){
   document.getElementById('ds').textContent = (r.dist / 1000).toFixed(1);
   document.getElementById('mx').textContent = Math.round(r.max);
 }
+/* A copy of the drive is kept on the phone while recording and until it is saved, so no signal on a trail,
+   or closing the app, doesn't lose it. One copy per person; the next time My drives opens, it is offered. */
+const recKey = () => 'mc_rec_' + (S.user?.id || 'x');
+function keepCopy(r){
+  if (!r || r.demoG) return;
+  const pk = r.motion.gm.peak, hadG = r.motion.status === 'live';
+  try { localStorage.setItem(recKey(), JSON.stringify({ club: S.club?.slug, car_id: r.car_id, start: r.start, end: r.end || null, dist: r.dist, max: r.max, pts: r.pts,
+    hadG, pk: { brake: pk.brake, accel: pk.accel, left: pk.left, right: pk.right }, level: r.motion.lvlSet ? 'hand' : (r.motion.lvl ? 'start' : null) })); } catch (e) {}
+}
+function keptCopy(){ try { return JSON.parse(localStorage.getItem(recKey()) || 'null'); } catch (e) { return null; } }
+function dropCopy(){ try { localStorage.removeItem(recKey()); } catch (e) {} }
+function restoreCopy(c){   /* rebuild a stopped recording from the copy kept on the phone */
+  const last = c.pts[c.pts.length - 1];
+  return { car_id: c.car_id, start: c.start, end: c.end || (last ? last.t : c.start), pts: c.pts, dist: c.dist, max: c.max, restored: true,
+    motion: { gm: { peak: c.pk || { brake: 0, accel: 0, left: 0, right: 0 } }, status: c.hadG ? 'live' : 'off', lvlSet: c.level === 'hand', lvl: c.level ? [0, 0, 1] : null } };
+}
 function stopRec(){
   const r = S.rec; navigator.geolocation.clearWatch(r.watch); clearInterval(r.tick); try { r.wl?.release(); } catch (e) {}
   if (r.onMotion) window.removeEventListener('devicemotion', r.onMotion); cancelAnimationFrame(r.raf);
+  r.end = Date.now(); keepCopy(r);
+  saveView(r);
+}
+function saveView(r){
+  S.rec = r;
   const pk = r.motion.gm.peak, hadG = r.motion.status === 'live' || r.demoG;
-  r.end = Date.now();
   let rating = 0;
   $app.innerHTML = head() + `<div class="wrap"><h2>Save the drive</h2><div class="card">
     <div class="gauge"><div><b>${fmtDur((r.end - r.start)/1000)}</b><span>time</span></div><div><b>${(r.dist/1000).toFixed(1)}</b><span>km</span></div><div><b>${Math.round(r.max)}</b><span>top km/h</span></div></div>
@@ -985,20 +1025,21 @@ function stopRec(){
     document.getElementById('gd').value = data[data.length - 1].id; document.getElementById('gdw').classList.remove('hidden');
   });
   document.querySelectorAll('#st button').forEach(b => b.onclick = () => { rating = +b.dataset.n; document.querySelectorAll('#st button').forEach(x => x.classList.toggle('on', +x.dataset.n <= rating)); });
-  const dc = document.getElementById('dc'); dc.onclick = () => { if (dc.dataset.armed) { S.rec = null; recordView(); } else { dc.dataset.armed = 1; dc.textContent = 'Tap again to discard'; } };
+  const dc = document.getElementById('dc'); dc.onclick = () => { if (dc.dataset.armed) { S.rec = null; dropCopy(); recordView(); } else { dc.dataset.armed = 1; dc.textContent = 'Tap again to discard'; } };
   document.getElementById('sv').onclick = async () => {
     const sv = document.getElementById('sv'), se = document.getElementById('se'); sv.disabled = true; se.textContent = 'Saving…';
     const id = crypto.randomUUID(), path = `${S.user.id}/${id}.json`;
     const blob = new Blob([JSON.stringify({ version: 2, source: 'phone', g: hadG ? { method: 'gauge gmeter.js, phone motion sensor', peak: pk } : null, level: r.motion.lvlSet ? 'hand' : (r.motion.lvl ? 'start' : null), points: r.pts })], { type: 'application/json' });
-    const up = await sb.storage.from('drive-logs').upload(path, blob, { contentType: 'application/json' });
-    if (up.error) { sv.disabled = false; return se.textContent = 'Couldn’t upload the track: ' + up.error.message; }
+    const offline = 'No signal, so it isn’t saved yet. Your drive is kept on this phone: tap Save again when you have signal, or later from My drives.';
+    const up = await sb.storage.from('drive-logs').upload(path, blob, { contentType: 'application/json', upsert: true }).catch(e => ({ error: { message: 'network ' + e.message } }));
+    if (up.error) { sv.disabled = false; return se.textContent = navigator.onLine === false || /fetch|network/i.test(up.error.message) ? offline : 'Couldn’t upload the track: ' + up.error.message; }
     const { error } = await sb.from('drives').insert({ id, member_id: S.user.id, car_id: document.getElementById('sc').value || r.car_id, started_at: new Date(r.start).toISOString(), ended_at: new Date(r.end).toISOString(),
       distance_m: Math.round(r.dist), max_speed_kmh: Math.round(r.max*10)/10, rating: rating || null, notes: document.getElementById('nt').value.trim() || null,
       log_path: path, group_drive_id: document.getElementById('gd')?.value || null,
       peak_brake_g: hadG ? Math.min(1.5, +pk.brake.toFixed(2)) : null, peak_accel_g: hadG ? Math.min(1.5, +pk.accel.toFixed(2)) : null,
       peak_corner_g: hadG ? Math.min(1.5, +Math.max(pk.left, pk.right).toFixed(2)) : null });
-    if (error) { sv.disabled = false; return se.textContent = error.message; }
-    S.rec = null;
+    if (error) { sv.disabled = false; return se.textContent = /fetch|network/i.test(error.message) ? offline : error.message; }
+    S.rec = null; dropCopy();
     let timed = [];
     try {
       const { data: segs } = await passSegsQ();
