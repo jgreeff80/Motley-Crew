@@ -280,6 +280,7 @@ const AWARDS = [
 ];
 const AW = Object.fromEntries(AWARDS.map(a => [a.k, a]));
 const TROPHY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>';
+const who = r => (r.profiles?.display_name || '') + (r.cars ? ` (${carName(r.cars)})` : '');
 const driveLink = id => location.origin + location.pathname + '#drive-' + id;
 
 async function drivesView(focus){
@@ -288,7 +289,7 @@ async function drivesView(focus){
   bindSignout(); if (isAdmin) document.getElementById('nw').onclick = planDrive;
   const since = new Date(Date.now() - 60*864e5).toISOString();
   const { data, error } = await sb.from('group_drives')
-    .select('*, organiser:profiles!group_drives_organiser_id_fkey(display_name), group_drive_rsvps(member_id,status,car_id, profiles(display_name)), group_drive_segments(position, segments(name,direction)), group_drive_awards(award,winner_name,car,note)')
+    .select('*, organiser:profiles!group_drives_organiser_id_fkey(display_name), group_drive_rsvps(member_id,status,car_id, profiles(display_name), cars(make,model,nickname)), group_drive_segments(position, segments(name,direction)), group_drive_awards(award,winner_name,car,note)')
     .gte('starts_at', since).order('starts_at', { ascending: false });
   if (error) { document.getElementById('gl').innerHTML = '<p class="err">Couldn’t load the drives. Try again.</p>'; return; }
   const now = Date.now(), admin = S.me.role === 'admin';
@@ -298,7 +299,7 @@ async function drivesView(focus){
   const card = g => {
     const past = new Date(g.starts_at) < now - 6*36e5;
     const going = g.group_drive_rsvps.filter(r => r.status==='going'), maybe = g.group_drive_rsvps.filter(r => r.status==='maybe');
-    const myR = g.group_drive_rsvps.find(r => r.member_id === S.user.id)?.status;
+    const mine = g.group_drive_rsvps.find(r => r.member_id === S.user.id), myR = mine?.status, myCar = mine?.car_id;
     const passes = g.group_drive_segments.sort((a,b)=>a.position-b.position).map(x => x.segments ? `${x.segments.name} (${x.segments.direction})` : '').filter(Boolean);
     const won = Object.fromEntries(g.group_drive_awards.map(a => [a.award, a]));
     const awardsBlock = past
@@ -311,7 +312,9 @@ async function drivesView(focus){
       ${g.meet_point ? `<p><b>Meet:</b> ${esc(g.meet_point)}</p>` : ''}${passes.length ? `<p><b>Passes:</b> ${esc(passes.join(', '))}</p>` : ''}
       ${g.description ? `<p class="mute" style="white-space:pre-line">${esc(g.description)}</p>` : ''}
       ${g.route_url ? `<p><a class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="${esc(g.route_url)}">Open route in Google Maps</a></p>` : ''}
-      <p class="mute">${past ? 'Drove' : 'Going'} (${going.length}): ${esc(going.map(r => r.profiles?.display_name).join(', ') || 'nobody yet')}${!past && maybe.length ? ` · Maybe: ${esc(maybe.map(r => r.profiles?.display_name).join(', '))}` : ''}</p>
+      <p class="mute">${past ? 'Drove' : 'Going'} (${going.length}): ${esc(going.map(who).join(', ') || 'nobody yet')}${!past && maybe.length ? ` · Maybe: ${esc(maybe.map(who).join(', '))}` : ''}</p>
+      ${!past && (myR === 'going' || myR === 'maybe') && S.cars.length > 1 ? `<div class="row" style="margin:4px 0 8px"><label for="rc-${esc(g.id)}" style="margin:0">Your car</label>
+        <select id="rc-${esc(g.id)}" data-rc="${esc(g.id)}" data-st="${esc(myR)}" style="flex:1;min-height:40px;padding:8px">${S.cars.map(c => `<option value="${esc(c.id)}" ${c.id === myCar ? 'selected' : ''}>${esc(carName(c))}</option>`).join('')}</select></div>` : ''}
       ${past ? '' : `<div class="seg">${['going','maybe','not_going'].map(s => `<button class="sm ${myR===s?'on':'ghost'}" data-g="${esc(g.id)}" data-s="${s}">${{going:'I’m in',maybe:'Maybe',not_going:'Can’t make it'}[s]}</button>`).join('')}</div>
         <p style="margin-top:10px"><a class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`🏁 ${g.title}\n${fmtDate(g.starts_at)}${g.meet_point ? '\nMeet: ' + g.meet_point : ''}\n\nTap to say if you're in:\n${driveLink(g.id)}`)}">Share to WhatsApp</a></p>`}
       ${awardsBlock}
@@ -319,11 +322,20 @@ async function drivesView(focus){
   document.getElementById('gl').innerHTML = (up.length || done.length)
     ? (up.length ? up.map(card).join('') : '<p class="empty">No drives coming up. Plan the next one.</p>') + (done.length ? `<h2>Past drives</h2>${done.map(card).join('')}` : '')
     : '<p class="empty">No drives planned. Plan the first one.</p>';
+  const rsvp = async (gid, status, carId) => {
+    await sb.from('group_drive_rsvps').upsert({ group_drive_id: gid, member_id: S.user.id, status, car_id: status === 'not_going' ? null : carId, updated_at: new Date().toISOString() });
+    drivesView(gid);
+  };
   document.querySelectorAll('[data-g]').forEach(b => b.onclick = async () => {
-    b.disabled = true;
-    await sb.from('group_drive_rsvps').upsert({ group_drive_id: b.dataset.g, member_id: S.user.id, status: b.dataset.s, car_id: S.cars[0]?.id || null, updated_at: new Date().toISOString() });
-    drivesView(b.dataset.g);
+    const gid = b.dataset.g, st = b.dataset.s;
+    if (st !== 'not_going' && !S.cars.length) { b.insertAdjacentHTML('afterend', '<p class="err" style="flex-basis:100%">Add your car in the Garage first, so the crew knows what you’re bringing.</p>'); return; }
+    if (st === 'not_going' || S.cars.length === 1) { b.disabled = true; return rsvp(gid, st, S.cars[0]?.id || null); }
+    const card = document.getElementById('drive-' + gid), old = card.querySelector('.pickcar'); if (old) old.remove();
+    card.querySelector('.seg').insertAdjacentHTML('afterend', `<div class="pickcar card" style="margin:8px 0;background:#0f0f0f"><b>Which car are you bringing?</b><div class="seg" style="flex-wrap:wrap;margin-top:8px">
+      ${S.cars.map(c => `<button class="sm" data-pc="${esc(c.id)}">${esc(carName(c))}</button>`).join('')}</div></div>`);
+    card.querySelectorAll('[data-pc]').forEach(p => p.onclick = () => { p.disabled = true; rsvp(gid, st, p.dataset.pc); });
   });
+  document.querySelectorAll('[data-rc]').forEach(sel => sel.onchange = () => rsvp(sel.dataset.rc, sel.dataset.st, sel.value));
   document.querySelectorAll('[data-aw]').forEach(b => b.onclick = () => awardsForm(list.find(g => g.id === b.dataset.aw)));
   if (focus) document.getElementById('drive-' + focus)?.scrollIntoView({ block: 'start' });
 }
@@ -504,15 +516,15 @@ function recordView(){
       <p class="mute" id="gs">${r ? '<span class="rec-dot"></span>Recording' : 'Ready'}</p>
       ${r ? '<button id="stop" style="width:100%">Stop and save</button>' :
         `<label for="car" style="text-align:left">Car</label><select id="car">${S.cars.map(c => `<option value="${esc(c.id)}">${esc(carName(c))}</option>`).join('') || '<option value="">Add a car in Garage first</option>'}</select>
-         <p></p><button id="go" style="width:100%">Start recording</button>`}
+         <p></p>${S.cars.length ? '<button id="go" style="width:100%">Start recording</button>' : '<p class="err">Add your car in the Garage first: every drive is recorded against a car.</p><a href="#garage" class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)">Go to the Garage</a>'}`}
     </div>${r ? '' : '<h3 class="rye" style="font-size:20px;margin:24px 0 6px;color:var(--red2)">Past drives</h3><div id="pd"><p class="empty">Loading…</p></div>'}</div>`;
   bindSignout();
   if (r) { document.getElementById('stop').onclick = stopRec; paintRec(); bindDial(); cancelAnimationFrame(r.raf); r.raf = requestAnimationFrame(drawDial); }
-  else { document.getElementById('go').onclick = startRec; pastDrives(); }
+  else { const go = document.getElementById('go'); if (go) go.onclick = startRec; pastDrives(); }
 }
 const stars = n => n ? '<span style="color:var(--red2);letter-spacing:2px">' + '★'.repeat(n) + '</span><span style="color:#444;letter-spacing:2px">' + '★'.repeat(5 - n) + '</span>' : '';
 async function pastDrives(){
-  const { data, error } = await sb.from('drives').select('id,started_at,ended_at,distance_m,max_speed_kmh,rating,notes,car_id, group_drives(title)')
+  const { data, error } = await sb.from('drives').select('id,started_at,ended_at,distance_m,max_speed_kmh,rating,notes,car_id,source, group_drives(title)')
     .eq('member_id', S.user.id).order('started_at', { ascending: false });
   const el = document.getElementById('pd'); if (!el) return;
   if (error) return el.innerHTML = '<p class="err">Couldn’t load your drives. Try again.</p>';
@@ -522,7 +534,7 @@ async function pastDrives(){
   el.innerHTML = `<p class="mute">${data.length} drive${data.length > 1 ? 's' : ''} · ${km.toFixed(0)} km in total</p>` + data.map(d => `
     <a href="#mydrive-${esc(d.id)}" class="card" style="display:block;text-decoration:none;color:inherit">
       <div class="row"><b>${esc(d.group_drives?.title || fmtDate(d.started_at))}</b><span class="sp">${stars(d.rating)}</span></div>
-      <div class="mute">${d.group_drives ? fmtDate(d.started_at) + ' · ' : ''}${esc(carById[d.car_id] || '')}</div>
+      <div class="mute">${d.group_drives ? fmtDate(d.started_at) + ' · ' : ''}${d.car_id ? esc(carById[d.car_id] || '') : '<span style="color:#ff8a8a">Choose the car</span>'}${d.source === 'gauge' ? ' · Gauge' : ''}</div>
       <div class="row" style="margin-top:6px;gap:16px"><span><b>${((d.distance_m || 0) / 1000).toFixed(1)}</b> km</span>
         <span><b>${d.ended_at ? fmtDur((new Date(d.ended_at) - new Date(d.started_at)) / 1000) : '–'}</b></span>
         <span><b>${d.max_speed_kmh != null ? Math.round(d.max_speed_kmh) : '–'}</b> top km/h</span></div>
@@ -535,7 +547,8 @@ async function myDriveView(id){
   const el = document.getElementById('dv');
   if (error || !d) return el.innerHTML = '<p class="err">Couldn’t find that drive.</p>';
   const car = S.cars.find(c => c.id === d.car_id);
-  el.innerHTML = `<h2 style="margin-top:0">${esc(d.group_drives?.title || 'Drive')}</h2><p class="mute">${fmtDate(d.started_at)}${car ? ' · ' + esc(carName(car)) : ''}</p>
+  el.innerHTML = `<h2 style="margin-top:0">${esc(d.group_drives?.title || 'Drive')}</h2><p class="mute">${fmtDate(d.started_at)}${d.source === 'gauge' ? ' · <span class="pill red">From your gauge</span>' : ''}</p>
+    ${d.member_id === S.user.id ? `<label for="dc2">Car</label><select id="dc2">${car ? '' : '<option value="">Choose the car you drove</option>'}${S.cars.map(c => `<option value="${esc(c.id)}" ${c.id === d.car_id ? 'selected' : ''}>${esc(carName(c))}</option>`).join('')}</select>` : (car ? `<p>${esc(carName(car))}</p>` : '')}
     <div id="map" style="height:300px;border-radius:14px;background:#0f0f0f;border:1px solid var(--line);margin:12px 0"></div>
     <div class="gauge"><div><b>${((d.distance_m || 0) / 1000).toFixed(1)}</b><span>km</span></div>
       <div><b>${d.ended_at ? fmtDur((new Date(d.ended_at) - new Date(d.started_at)) / 1000) : '–'}</b><span>time</span></div>
@@ -544,16 +557,21 @@ async function myDriveView(id){
     ${d.rating ? `<p>${stars(d.rating)}</p>` : ''}${d.notes ? `<div class="card" style="white-space:pre-line">${esc(d.notes)}</div>` : ''}
     <p class="mute">Only you and the club admins see this drive.</p>
     <button class="sm ghost" id="dd">Delete this drive</button>`;
+  const dc2 = document.getElementById('dc2');
+  if (dc2) dc2.onchange = async () => { if (!dc2.value) return; await sb.from('drives').update({ car_id: dc2.value }).eq('id', d.id); await sb.from('segment_efforts').update({ car_id: dc2.value }).eq('drive_id', d.id); };
   document.getElementById('dd').onclick = async ev => {
     const b = ev.currentTarget; if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to delete for good'; return; }
     b.disabled = true; if (d.log_path) await sb.storage.from('drive-logs').remove([d.log_path]);
     await sb.from('drives').delete().eq('id', d.id); location.hash = 'record';
   };
   const $m = document.getElementById('map');
-  if (!d.log_path || !window.L) { $m.outerHTML = '<p class="mute">No route map for this drive.</p>'; return; }
-  const dl = await sb.storage.from('drive-logs').download(d.log_path);
-  let pts = [];
-  try { pts = (JSON.parse(await dl.data.text()).points || []).filter(p => p.acc == null || p.acc <= 50).map(p => [p.lat, p.lng]); } catch (e) {}
+  if (!window.L) { $m.outerHTML = '<p class="mute">No route map for this drive.</p>'; return; }
+  let raw = [];
+  try {
+    if (d.log_path) { const dl = await sb.storage.from('drive-logs').download(d.log_path); raw = JSON.parse(await dl.data.text()).points || []; }
+    else { const { data: tr } = await sb.from('drive_tracks').select('points').eq('drive_id', d.id).maybeSingle(); raw = tr?.points || []; }
+  } catch (e) {}
+  const pts = raw.filter(p => p.acc == null || p.acc <= 50).map(p => [p.lat, p.lng]);
   if (!document.getElementById('map')) return;
   if (pts.length < 2) { $m.outerHTML = '<p class="mute">Not enough GPS points to draw this route.</p>'; return; }
   const map = L.map('map', { zoomControl: false, attributionControl: true });
@@ -569,7 +587,7 @@ async function startRec(){
   if (motionOk && !DEMO && typeof DeviceMotionEvent.requestPermission === 'function') {   /* iPhone: asks once, on this tap */
     try { motionOk = (await DeviceMotionEvent.requestPermission()) === 'granted'; } catch (e) { motionOk = false; }
   }
-  S.rec = { car_id: document.getElementById('car').value || null, start: Date.now(), pts: [], dist: 0, max: 0, spd: 0, wl: null, motion: motionCreate() };
+  S.rec = { car_id: document.getElementById('car').value, start: Date.now(), pts: [], dist: 0, max: 0, spd: 0, wl: null, motion: motionCreate() };
   if (DEMO) { S.rec.demoG = true; S.rec.motion.status = 'live'; }
   else if (motionOk) { S.rec.onMotion = e => S.rec && motionReading(S.rec.motion, e, performance.now()); window.addEventListener('devicemotion', S.rec.onMotion); }
   else S.rec.motion.status = 'off';
@@ -603,6 +621,7 @@ function stopRec(){
   $app.innerHTML = head() + `<div class="wrap"><h2>Save the drive</h2><div class="card">
     <div class="gauge"><div><b>${fmtDur((r.end - r.start)/1000)}</b><span>time</span></div><div><b>${(r.dist/1000).toFixed(1)}</b><span>km</span></div><div><b>${Math.round(r.max)}</b><span>top km/h</span></div></div>
     <label>How was it?</label><div class="stars" id="st">${[1,2,3,4,5].map(n => `<button type="button" data-n="${n}" aria-label="${n} stars">★</button>`).join('')}</div>
+    <label for="sc">Car you drove</label><select id="sc">${S.cars.map(c => `<option value="${esc(c.id)}" ${c.id === r.car_id ? 'selected' : ''}>${esc(carName(c))}</option>`).join('')}</select>
     <div id="gdw" class="hidden"><label for="gd">Part of a club drive?</label><select id="gd"></select></div>
     <label for="nt">Notes</label><textarea id="nt" placeholder="Road, weather, who was there"></textarea>
     <p class="mute">Only you and the club admins see your drive details. Pass times go on the club leaderboard.</p>
@@ -621,7 +640,7 @@ function stopRec(){
     const blob = new Blob([JSON.stringify({ version: 2, source: 'phone', g: hadG ? { method: 'gauge gmeter.js, phone motion sensor', peak: pk } : null, points: r.pts })], { type: 'application/json' });
     const up = await sb.storage.from('drive-logs').upload(path, blob, { contentType: 'application/json' });
     if (up.error) { sv.disabled = false; return se.textContent = 'Couldn’t upload the track: ' + up.error.message; }
-    const { error } = await sb.from('drives').insert({ id, member_id: S.user.id, car_id: r.car_id, started_at: new Date(r.start).toISOString(), ended_at: new Date(r.end).toISOString(),
+    const { error } = await sb.from('drives').insert({ id, member_id: S.user.id, car_id: document.getElementById('sc').value || r.car_id, started_at: new Date(r.start).toISOString(), ended_at: new Date(r.end).toISOString(),
       distance_m: Math.round(r.dist), max_speed_kmh: Math.round(r.max*10)/10, rating: rating || null, notes: document.getElementById('nt').value.trim() || null,
       log_path: path, group_drive_id: document.getElementById('gd')?.value || null,
       peak_brake_g: hadG ? Math.min(1.5, +pk.brake.toFixed(2)) : null, peak_accel_g: hadG ? Math.min(1.5, +pk.accel.toFixed(2)) : null,

@@ -8,7 +8,8 @@ window.MCDemo = (() => {
 
   const data = {
     me: { id: ME, display_name: 'You (demo)', role: 'member' },
-    cars: [{ id: 'car-1', owner_id: ME, make: 'Porsche', model: '911 Carrera S', variant: '997.2', model_year: 2011, nickname: null, photo_path: null }],
+    cars: [{ id: 'car-1', owner_id: ME, make: 'Porsche', model: '911 Carrera S', variant: '997.2', model_year: 2011, nickname: null, photo_path: null },
+           { id: 'car-2', owner_id: ME, make: 'Volvo', model: 'V60 Cross Country', variant: 'Gen 2', model_year: 2020, nickname: 'The family wagon', photo_path: null }],
     crewCars: [
       { id: 'cc1', make: 'Porsche', model: '911 GT3', variant: '991.2', model_year: 2018, nickname: null, photo_path: null, owner: { display_name: 'Pieter' } },
       { id: 'cc2', make: 'BMW', model: 'M4', variant: 'G82 Competition', model_year: 2022, nickname: null, photo_path: null, owner: { display_name: 'Marco' } },
@@ -46,11 +47,11 @@ window.MCDemo = (() => {
     drives: [
       { id: 'd-next', title: 'Bainskloof breakfast run', starts_at: at(10, 7, 30), meet_point: 'Engen, Wellington', description: 'Route: Wellington → Bainskloof Pass → Wolseley → breakfast at Ceres',
         route_url: 'https://www.google.com/maps/dir/Wellington/Wolseley/Ceres', organiser: { display_name: 'Low' },
-        group_drive_rsvps: [{ member_id: 'p', status: 'going', profiles: { display_name: 'Pieter' } }, { member_id: 'm', status: 'going', profiles: { display_name: 'Marco' } }, { member_id: 'l', status: 'going', profiles: { display_name: 'Low' } }, { member_id: 's', status: 'maybe', profiles: { display_name: 'Sam' } }],
+        group_drive_rsvps: [{ member_id: 'p', status: 'going', profiles: { display_name: 'Pieter' }, cars: { make: 'Porsche', model: '911 GT3', nickname: null } }, { member_id: 'm', status: 'going', profiles: { display_name: 'Marco' }, cars: { make: 'BMW', model: 'M4', nickname: null } }, { member_id: 'l', status: 'going', profiles: { display_name: 'Low' }, cars: { make: 'Porsche', model: 'Cayenne', nickname: null } }, { member_id: 's', status: 'maybe', profiles: { display_name: 'Sam' }, cars: { make: 'Toyota', model: 'GR Supra', nickname: null } }],
         group_drive_segments: [{ position: 1, segments: { name: 'Bainskloof Pass', direction: 'Wellington → Wolseley' } }], group_drive_awards: [] },
       { id: 'd-last', title: 'Sunday run to Kleinmond', starts_at: at(-3, 8), meet_point: "Engen, Gordon's Bay", description: "Route: Gordon's Bay → Clarence Drive → Kleinmond",
         route_url: "https://www.google.com/maps/dir/Gordon's+Bay/Kleinmond", organiser: { display_name: 'Johan Greeff' },
-        group_drive_rsvps: [{ member_id: ME, status: 'going', profiles: { display_name: 'You (demo)' } }, { member_id: 'p', status: 'going', profiles: { display_name: 'Pieter' } }, { member_id: 'm', status: 'going', profiles: { display_name: 'Marco' } }, { member_id: 'r', status: 'going', profiles: { display_name: 'Ryan' } }],
+        group_drive_rsvps: [{ member_id: ME, status: 'going', car_id: 'car-1', profiles: { display_name: 'You (demo)' }, cars: { make: 'Porsche', model: '911 Carrera S', nickname: null } }, { member_id: 'p', status: 'going', profiles: { display_name: 'Pieter' }, cars: { make: 'Porsche', model: '911 GT3', nickname: null } }, { member_id: 'm', status: 'going', profiles: { display_name: 'Marco' }, cars: { make: 'BMW', model: 'M4', nickname: null } }, { member_id: 'r', status: 'going', profiles: { display_name: 'Ryan' }, cars: { make: 'Ford', model: 'Mustang GT', nickname: 'Sally' } }],
         group_drive_segments: [{ position: 1, segments: { name: 'Clarence Drive', direction: "Gordon's Bay → Rooi-Els" } }],
         group_drive_awards: [
           { award: 'smoothest', winner_name: 'You (demo)', car: '911 Carrera S', note: 'Not a drop of coffee spilled' },
@@ -79,7 +80,7 @@ window.MCDemo = (() => {
       if (st.table === 'cars' && st.op === 'delete') { data.cars = data.cars.filter(c => c.id !== st.filters.id); return { data: null, error: null }; }
       if (st.table === 'group_drive_rsvps') {
         const g = data.drives.find(d => d.id === row.group_drive_id);
-        if (g) { g.group_drive_rsvps = g.group_drive_rsvps.filter(r => r.member_id !== ME); g.group_drive_rsvps.push({ member_id: ME, status: row.status, profiles: { display_name: 'You (demo)' } }); }
+        if (g) { const c = data.cars.find(c => c.id === row.car_id); g.group_drive_rsvps = g.group_drive_rsvps.filter(r => r.member_id !== ME); g.group_drive_rsvps.push({ member_id: ME, status: row.status, car_id: row.car_id, profiles: { display_name: 'You (demo)' }, cars: c || null }); }
         toast({ going: 'You’re in. In the real app the crew sees it straight away.', maybe: 'Marked as maybe', not_going: 'Marked as can’t make it' }[row.status] || 'Saved');
         return { data: null, error: null };
       }
@@ -102,7 +103,7 @@ window.MCDemo = (() => {
     const b = {
       select() { return b; }, gte() { return b; }, lte() { return b; }, neq(k, v) { st.neq = [k, v]; return b; }, in() { return b; }, order() { return b; },
       eq(k, v) { st.filters[k] = v; return b; },
-      single() { st.single = true; return b; },
+      single() { st.single = true; return b; }, maybeSingle() { st.single = true; return b; },
       insert(p) { st.op = 'insert'; st.payload = Array.isArray(p) ? p[0] : p; return b; },
       upsert(p) { st.op = 'upsert'; st.payload = Array.isArray(p) ? p[0] : p; return b; },
       update(p) { st.op = 'update'; st.payload = p; return b; },
