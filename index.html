@@ -508,7 +508,7 @@ function bindDial(){
 function recordView(){
   const r = S.rec;
   $app.innerHTML = head() + `<div class="wrap">${r ? '' : '<h2>My drives</h2>'}
-    ${r ? '' : '<p class="mute">Uses your phone’s GPS and motion sensor. Phone in a fixed mount, app open, screen on. While you record, your G-meter runs on top; press and hold it to reset the peaks.</p>'}
+    ${r ? '' : '<p class="mute">Record any drive, on your own or with the crew. Uses your phone’s GPS and motion sensor. Phone in a fixed mount, app open, screen on. While you record, your G-meter runs on top; press and hold it to reset the peaks.</p>'}
     <div class="card" style="text-align:center">
       ${r ? dialHtml() : ''}
       <div class="big" id="spd">${r ? '0' : '–'}</div><div class="mute">km/h</div>
