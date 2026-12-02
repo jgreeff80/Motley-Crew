@@ -85,8 +85,13 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 .clubsw{background:transparent;padding:0;min-height:40px;font:400 calc(20px * var(--hsize,1)) var(--hfont,Rye),Georgia,serif;color:var(--ink)}
 .clubsw span{font-size:14px;color:var(--mute)}
 .hidden{display:none!important}
-.gdial{position:relative;width:min(86vw,420px);aspect-ratio:1;margin:0 auto 14px;border-radius:50%;overflow:hidden;background:#000;touch-action:none;-webkit-user-select:none;user-select:none}
-.gdial img,.gdial svg{position:absolute;inset:0;width:100%;height:100%}
+.gdial{position:relative;width:min(86vw,420px);aspect-ratio:1;margin:0 auto 14px;border-radius:50%;overflow:hidden;background:#000;touch-action:pan-x pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.gpager{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}.gpager::-webkit-scrollbar{display:none}
+.gpage{flex:0 0 100%;scroll-snap-align:center;scroll-snap-stop:always}
+.gtabs{display:flex;justify-content:center;gap:8px;margin:0 0 8px}.gtabs button{min-height:36px;padding:6px 14px;font-size:13px;background:transparent;border:1px solid #444;color:var(--ink)}.gtabs button.on{background:var(--ink);border-color:var(--ink);color:#000}
+.gpage .gdial{width:min(100%,420px)}
+.gswipe{font-size:12px;margin:-4px 0 10px}
+.gdial img,.gdial svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .carpic{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px;background:#0f0f0f;display:block;margin-bottom:12px}
 .crewg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .carph{width:100%;aspect-ratio:16/10;border-radius:10px;border:1px dashed #3a3a3a;display:grid;place-items:center;color:var(--mute);font-size:14px;margin-bottom:12px;background:#0f0f0f}
@@ -97,6 +102,7 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="demo.js"></script>
 <script src="gmeter.js"></script>
+<script src="offroad.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
@@ -722,10 +728,11 @@ function motionReading(m, e, t){
   const lin = a0 && a0.x != null ? [a0.x, a0.y, a0.z] : null;
   const grav = lin ? v3.sub(g3, lin) : g3;                      /* gravity's reaction points up */
   m.up = m.up ? v3.norm(v3.add(m.up, v3.mul(v3.sub(v3.norm(grav), m.up), 0.02))) : v3.norm(grav);
+  if (!m.lvl && !m.lvlTried && m.events > 90) { m.lvl = m.up.slice(); m.lvlTried = true; }   /* tilt: level taken at the start until set by hand */
   const a = lin || v3.sub(g3, v3.mul(m.up, 9.81));
   const ah = v3.sub(a, v3.mul(m.up, v3.dot(a, m.up)));           /* the horizontal part */
   m.acc = v3.add(m.acc, ah); m.accN++;
-  if (m.fwd && m.upAtCal && v3.dot(m.up, m.upAtCal) < Math.cos(20 * Math.PI / 180)) { m.fwd = null; m.F = [0,0,0]; m.W = 0; m.n = 0; m.status = 'moved'; }
+  if (m.fwd && m.upAtCal && v3.dot(m.up, m.upAtCal) < Math.cos(20 * Math.PI / 180)) { m.fwd = null; m.F = [0,0,0]; m.W = 0; m.n = 0; m.status = 'moved'; m.lvl = null; }
   const fwd = m.fwd || guessForward(m.up);
   if (!m.fwd && m.status !== 'moved') m.status = 'guess';
   const right = v3.cross(fwd, m.up);
@@ -744,8 +751,16 @@ function motionGps(m, speedMs, t){   /* each GPS fix with a speed: learn "forwar
   }
   m.lastV = speedMs; m.lastVt = t; m.acc = [0,0,0]; m.accN = 0;
 }
+const hasOffRoad = () => ['sa-cayenne'].includes(S.club?.slug);   /* clubs that get the tilt and gradient page */
 function dialHtml(){
-  return `<p class="mute" id="gnote" style="min-height:1.4em;margin:0 0 8px;font-size:13px"></p><div class="gdial" id="gdial" aria-label="G-meter. Press and hold to reset the peaks."><img src="gmeter_bg.jpg" alt=""><svg viewBox="0 0 480 480" aria-hidden="true">
+  const g = gdialHtml();
+  if (!hasOffRoad()) return '<p class="mute" id="gnote" style="min-height:1.4em;margin:0 0 8px;font-size:13px"></p>' + g;
+  return `<div class="gtabs"><button data-p="0" class="on">G-meter</button><button data-p="1">Tilt and gradient</button></div>
+    <p class="mute gswipe">Swipe the dial for the other view</p><p class="mute" id="gnote" style="min-height:1.4em;margin:0 0 8px;font-size:13px"></p>
+    <div class="gpager" id="gpager"><div class="gpage">${g}</div><div class="gpage">${OffRoad.html()}</div></div>`;
+}
+function gdialHtml(){
+  return `<div class="gdial" id="gdial" aria-label="G-meter. Press and hold to reset the peaks."><img src="gmeter_bg.jpg" alt=""><svg viewBox="0 0 480 480" aria-hidden="true">
     ${['brake','accel','left','right'].map(k => `<rect id="pk_${k}" x="-7" y="-1" width="14" height="2" rx="1" fill="#BFC2C7" transform="translate(240 240)" opacity="0"/>`).join('')}
     <polyline id="gTrail" fill="none" stroke="#E3E6E8" stroke-opacity=".35" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points=""/>
     <g id="gDot" transform="translate(240 240)" style="opacity:0"><circle r="9" fill="#FEFEFE" stroke="#000" stroke-opacity=".7" stroke-width="2"/></g>
@@ -763,12 +778,34 @@ function drawDial(){
   for (const k in w.peaks) { const q = w.peaks[k], el = $('pk_' + k); el.setAttribute('transform', `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${q.turned ? 90 : 0})`); el.setAttribute('opacity', q.on ? 1 : 0); }
   $('gmInt').textContent = w.int; $('gmDot').textContent = w.dot2; $('gmNum').textContent = w.num;
   if (m.status !== 'off' && !r.demoG && m.events === 0 && now - m.started > 3000) m.status = 'nosensor';
-  $('gmPeak').textContent = (m.status === 'live' ? w.peakText : '') || ({ waiting: 'WAITING FOR SENSOR', guess: 'DRIVE OFF TO LOCK ON', moved: 'PHONE MOVED: DRIVE ON', off: 'MOTION SENSOR OFF', nosensor: 'NO MOTION SENSOR', live: '' })[m.status] || '';
-  const note = $('gnote'); if (note) note.textContent = ({ guess: 'Live. It locks on to your car’s direction once you drive off; peaks count from then.', moved: 'The phone moved in its mount. Keep driving and it locks on again.',
+  $('gmPeak').textContent = (m.status === 'live' ? w.peakText : '') || ({ waiting: 'WAITING', guess: 'DRIVE OFF', moved: 'PHONE MOVED', off: 'SENSOR OFF', nosensor: 'NO SENSOR', live: '' })[m.status] || '';
+  if (document.getElementById('ordial')) {
+    const a = r.demoG ? { tilt: 12 * Math.sin(now / 2100), grad: 16 * Math.sin(now / 2900 + 1) } : OffRoad.angles(m, guessForward);
+    if (r.demoG && !m.lvl) m.lvl = [0, 0, 1];
+    OffRoad.draw(m, a, ({ off: 'SENSOR OFF', nosensor: 'NO SENSOR' })[m.status] || (m.lvl ? '' : 'HOLD TO SET LEVEL'));
+  }
+  const note = $('gnote');
+  if (note && r.page === 1 && !['off', 'nosensor'].includes(m.status)) { note.textContent = !m.lvl ? 'Park on level ground, then press and hold the dial to set level.' : m.lvlSet ? 'Level set. Keep the phone fixed in its mount.' : 'Level was taken when you started. On flat ground, press and hold the dial to set it again.'; }
+  else if (note) note.textContent = ({ guess: 'Live. It locks on to your car’s direction once you drive off; peaks count from then.', moved: 'The phone moved in its mount. Keep driving and it locks on again.',
     off: 'Motion access was turned off. Allow “Motion & Orientation” for this site, then start again.', nosensor: 'This browser isn’t sharing the motion sensor. In Brave, turn off fingerprinting protection for this site, or use Safari.' })[m.status] || '';
   r.raf = requestAnimationFrame(drawDial);
 }
 function bindDial(){
+  const o = document.getElementById('ordial'), pg = document.getElementById('gpager');
+  if (o) { let h; o.onpointerdown = () => { h = setTimeout(() => {
+      const r = S.rec, m = r.motion, until = performance.now() + 1600;
+      if (!r.demoG && (r.spd || 0) > 3) { m.lvlFlash = { until, text: 'STOP TO LEVEL', stop: true }; return; }
+      if (m.up && !r.demoG) { m.lvl = m.up.slice(); m.lvlSet = true; }
+      m.lvlFlash = { until, text: 'LEVEL SET' }; navigator.vibrate?.(30);
+    }, 600); };
+    o.onpointerup = o.onpointerleave = o.onpointercancel = () => clearTimeout(h); }
+  if (pg) {
+    const tabs = document.querySelectorAll('.gtabs button');
+    const mark = i => { S.rec.page = i; tabs.forEach(b => b.classList.toggle('on', +b.dataset.p === i)); };
+    pg.onscroll = () => mark(Math.round(pg.scrollLeft / pg.clientWidth));
+    tabs.forEach(b => b.onclick = () => pg.scrollTo({ left: +b.dataset.p * pg.clientWidth, behavior: 'smooth' }));
+    if (S.rec.page) { pg.scrollLeft = S.rec.page * pg.clientWidth; mark(S.rec.page); }
+  }
   const d = document.getElementById('gdial'); if (!d) return; let t;
   d.onpointerdown = () => { t = setTimeout(() => { GMeter.resetPeaks(S.rec.motion.gm); S.rec.motion.resetUntil = performance.now() + 1200; }, 600); };
   d.onpointerup = d.onpointerleave = d.onpointercancel = () => clearTimeout(t);
