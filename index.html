@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Motley Crew">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
+<title>Motley Crew Car Club</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: the club's own patch: loud, black, red, white; a garage noticeboard, not a dashboard
+   IDEA: a timing sheet pinned up in the clubhouse
+   PICTURE: the club crest heads every screen; times are set huge like a stopwatch
+   COLOUR and TYPE: black ground, club red #bf1e2e, white; Rye (the crest's western lettering) for titles, Archivo for the rest
+   LAYOUT: one column, thumb-reach tab bar at the bottom, phone first */
+:root{--bg:#0b0b0b;--card:#161616;--line:#2a2a2a;--ink:#f4f1ec;--mute:#9a958e;--red:#bf1e2e;--red2:#e0303f;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;
+  padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+h1,h2,.rye{font-family:Rye,Georgia,serif;font-weight:400;letter-spacing:.01em;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,8vw,44px);color:var(--red2)}
+h2{font-size:24px;margin:28px 0 10px}
+p{margin:.4em 0}
+a{color:var(--red2)}
+.wrap{max-width:720px;margin:0 auto;padding:0 max(4vw,16px)}
+header.top{display:flex;align-items:center;gap:14px;padding:calc(14px + env(safe-area-inset-top)) max(4vw,16px) 14px;
+  border-bottom:3px solid var(--red);background:#000;position:sticky;top:0;z-index:5}
+header.top img{width:48px;height:48px;border-radius:50%}
+header.top .who{margin-left:auto;font-size:13px;color:var(--mute);text-align:right}
+.hero{display:grid;place-items:center;text-align:center;padding:28px 0 8px}
+.hero img{width:min(78vw,340px);border-radius:50%;box-shadow:0 0 0 6px #000,0 0 0 8px var(--red)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sp{margin-left:auto}
+.mute{color:var(--mute);font-size:14px}
+.big{font-family:Archivo;font-weight:800;font-size:clamp(34px,10vw,52px);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mid{font-weight:800;font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input,select,textarea{width:100%;font:16px Archivo,sans-serif;color:var(--ink);background:#0f0f0f;border:1px solid #3a3a3a;border-radius:10px;padding:12px;min-height:46px}
+textarea{min-height:80px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--red2);outline-offset:2px}
+button{font:600 16px Archivo,sans-serif;min-height:46px;padding:10px 18px;border-radius:999px;border:0;cursor:pointer;background:var(--red);color:#fff}
+button.ghost{background:transparent;border:1px solid #444;color:var(--ink)}
+button.sm{min-height:38px;padding:6px 14px;font-size:14px}
+button:disabled{opacity:.5}
+button.on{background:var(--ink);color:#000}
+.seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.seg button{flex:none}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(var(--n,4),1fr);background:#000;border-top:3px solid var(--red);
+  padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs a{display:grid;place-items:center;gap:2px;padding:10px 0 8px;color:var(--mute);text-decoration:none;font-size:12px;font-weight:600}
+nav.tabs a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2}
+nav.tabs a.cur{color:#fff}
+nav.tabs a.cur svg{stroke:var(--red2)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mute);font-weight:600;font-size:13px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.me td{color:#fff;font-weight:700}
+.pos{font-family:Rye,serif;color:var(--red2);width:2.2em}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#262626;color:var(--mute)}
+.pill.red{background:var(--red);color:#fff}
+.err{color:#ff8a8a;font-size:14px;min-height:1.2em}
+.empty{color:var(--mute);text-align:center;padding:24px 8px}
+.gauge{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:center;margin:10px 0}
+.gauge div{background:#0f0f0f;border:1px solid var(--line);border-radius:12px;padding:12px 4px}
+.gauge b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.gauge span{font-size:12px;color:var(--mute)}
+.stars button{background:transparent;color:#555;font-size:30px;padding:0 4px;min-height:44px}
+.stars button.on{color:var(--red2)}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:no-preference){.rec-dot{animation:pulse 1.2s infinite}}
+@keyframes pulse{50%{opacity:.25}}
+.rec-dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--red2);margin-right:6px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+</head>
+<body>
+<div id="app"><div class="hero"><img src="logo.jpg" alt="Motley Crew Car Club, Cape Town"><p class="mute">Starting up…</p></div></div>
+<nav class="tabs hidden" id="tabs"></nav>
+<script>
+{
+const SB_URL = 'https://bmwruwqdzsqjeovekwfq.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJtd3J1d3FkenNxamVvdmVrd2ZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxOTk4NTAsImV4cCI6MjExMTc3NTg1MH0.DokyRv3JGBXJVLUNdJd7Ejf80XvvMt3HXDF9bFKfxdI';
+const sb = supabase.createClient(SB_URL, SB_KEY);
+const $app = document.getElementById('app'), $tabs = document.getElementById('tabs');
+const S = { user: null, me: null, cars: [], rec: null };
+
+/* ---------- helpers ---------- */
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtMs = ms => { if (ms == null) return '–'; const t = Math.round(ms / 10), cs = t % 100, s = Math.floor(t / 100) % 60, m = Math.floor(t / 6000);
+  return `${m}:${String(s).padStart(2,'0')}.${String(cs).padStart(2,'0')}`; };
+const fmtDur = s => { s = Math.floor(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60; return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(x).padStart(2,'0'); };
+const fmtDate = d => new Date(d).toLocaleString('en-ZA', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+const carName = c => c ? (c.nickname || `${c.make} ${c.model}`) : '';
+const head = () => `<header class="top"><img src="logo.jpg" alt=""><div class="rye" style="font-size:20px">Motley Crew</div>
+  <div class="who">${esc(S.me?.display_name || '')}<br><a href="#" id="signout">Sign out</a></div></header>`;
+function bindSignout(){ const a = document.getElementById('signout'); if (a) a.onclick = async e => { e.preventDefault(); await sb.auth.signOut(); }; }
+function haversine(a, b){ const R = 6371000, r = x => x*Math.PI/180; const dLat = r(b.lat-a.lat), dLng = r(b.lng-a.lng);
+  const h = Math.sin(dLat/2)**2 + Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+
+/* ---------- tabs ---------- */
+const ICON = {
+  passes:'<svg viewBox="0 0 24 24"><path d="M3 20c4-1 4-6 8-7s5-6 10-9"/><circle cx="3" cy="20" r="1.5"/><circle cx="21" cy="4" r="1.5"/></svg>',
+  drives:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  record:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" style="fill:currentColor"/></svg>',
+  garage:'<svg viewBox="0 0 24 24"><path d="M3 15l2-6h14l2 6v4H3z"/><circle cx="7.5" cy="16.5" r="1.5"/><circle cx="16.5" cy="16.5" r="1.5"/></svg>',
+  crew:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c1-4 4-6 7-6s6 2 7 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.5 0 4.5 2 5 5"/></svg>'
+};
+const LABEL = { passes:'Passes', drives:'Group drives', record:'Record', garage:'Garage', crew:'Crew' };
+function tabs(){
+  const list = ['passes','drives','record','garage'].concat(S.me?.role === 'admin' ? ['crew'] : []);
+  const cur = location.hash.slice(1) || 'passes';
+  $tabs.style.setProperty('--n', list.length);
+  $tabs.innerHTML = list.map(k => `<a href="#${k}" class="${k===cur?'cur':''}">${ICON[k]}${LABEL[k]}</a>`).join('');
+  $tabs.classList.remove('hidden');
+}
+
+/* ---------- sign in ---------- */
+function authView(mode = 'in', msg = ''){
+  $tabs.classList.add('hidden');
+  $app.innerHTML = `<div class="wrap"><div class="hero"><img src="logo.jpg" alt="Motley Crew Car Club, Cape Town"></div>
+  <div class="card"><div class="seg" role="tablist">
+    <button class="sm ${mode==='in'?'on':'ghost'}" id="mIn">Sign in</button><button class="sm ${mode==='up'?'on':'ghost'}" id="mUp">Join the crew</button></div>
+  <form id="af">
+    ${mode==='up' ? '<label for="nm">Your name</label><input id="nm" autocomplete="name" required>' : ''}
+    <label for="em">Email</label><input id="em" type="email" autocomplete="email" required>
+    <label for="pw">Password</label><input id="pw" type="password" minlength="8" autocomplete="${mode==='up'?'new-password':'current-password'}" required>
+    <p class="err" id="ae">${esc(msg)}</p>
+    <button style="width:100%">${mode==='up' ? 'Create account' : 'Sign in'}</button>
+  </form></div></div>`;
+  document.getElementById('mIn').onclick = () => authView('in');
+  document.getElementById('mUp').onclick = () => authView('up');
+  document.getElementById('af').onsubmit = async e => {
+    e.preventDefault(); const em = document.getElementById('em').value.trim(), pw = document.getElementById('pw').value, $e = document.getElementById('ae');
+    $e.textContent = '';
+    if (mode === 'up') {
+      const nm = document.getElementById('nm').value.trim();
+      const { data, error } = await sb.auth.signUp({ email: em, password: pw,
+        options: { data: { display_name: nm }, emailRedirectTo: location.origin + location.pathname } });
+      if (error) return $e.textContent = error.message;
+      if (!data.session) authView('in', 'Check your email and tap the link to confirm, then sign in here.');
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email: em, password: pw });
+      if (error) $e.textContent = error.message === 'Invalid login credentials' ? 'That email and password don’t match.' : error.message;
+    }
+  };
+}
+
+function pendingView(){
+  $tabs.classList.add('hidden');
+  $app.innerHTML = head() + `<div class="wrap"><div class="hero"><img src="logo.jpg" alt=""></div>
+  <div class="card" style="text-align:center"><h2 style="margin-top:0">Almost in</h2>
+  <p>Your account is waiting for a club admin to approve it. Pull down to refresh once you’ve had the nod.</p>
+  <button class="ghost" id="rf">Check again</button></div></div>`;
+  bindSignout(); document.getElementById('rf').onclick = boot;
+}
+
+/* ---------- passes ---------- */
+async function passesView(){
+  $app.innerHTML = head() + `<div class="wrap"><h2>The passes</h2><p class="mute">Your best time on each pass, and where you sit in the crew.</p><div id="pl"><p class="empty">Loading…</p></div></div>`;
+  bindSignout();
+  const [{ data: segs }, { data: bests }] = await Promise.all([
+    sb.from('segments').select('id,name,direction,region,start_a_lat,finish_a_lat').eq('is_active', true).order('name').order('direction'),
+    sb.from('my_segment_bests').select('*')
+  ]);
+  const mine = Object.fromEntries((bests || []).map(b => [b.segment_id, b]));
+  const groups = {};
+  (segs || []).forEach(s => (groups[s.name] ||= []).push(s));
+  document.getElementById('pl').innerHTML = Object.entries(groups).map(([name, dirs]) => `
+    <div class="card"><h2 style="margin:0 0 4px">${esc(name)}</h2><p class="mute">${esc(dirs[0].region || '')}</p>
+    ${dirs.map(s => { const b = mine[s.id], ready = s.start_a_lat != null && s.finish_a_lat != null; return `
+      <div class="row" style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px">
+        <div><div style="font-weight:600">${esc(s.direction)}</div>
+          <div class="mute">${ready ? (b ? `${b.attempts} run${b.attempts==1?'':'s'} · ${esc(b.car_nickname || b.car_model || '')}` : 'No runs yet') : 'Timing lines not set yet'}</div></div>
+        <div class="sp mid">${b ? fmtMs(b.elapsed_ms) : '–'}</div>
+        <button class="sm ghost" data-lb="${esc(s.id)}" data-t="${esc(name+' · '+s.direction)}">Leaderboard</button>
+      </div>`; }).join('')}</div>`).join('') || '<p class="empty">No passes yet.</p>';
+  document.querySelectorAll('[data-lb]').forEach(b => b.onclick = () => leaderboard(b.dataset.lb, b.dataset.t));
+}
+async function leaderboard(id, title){
+  $app.innerHTML = head() + `<div class="wrap"><p><a href="#passes">← Passes</a></p><h2>${esc(title)}</h2><div id="lb"><p class="empty">Loading…</p></div></div>`;
+  bindSignout();
+  const { data } = await sb.from('segment_leaderboard').select('*').eq('segment_id', id).order('position');
+  document.getElementById('lb').innerHTML = data?.length ? `<div class="card"><table><thead><tr><th></th><th>Driver</th><th>Car</th><th class="n">Time</th></tr></thead><tbody>
+    ${data.map(r => `<tr class="${r.member_id===S.user.id?'me':''}"><td class="pos">${r.position}</td><td>${esc(r.display_name)}</td><td class="mute">${esc(r.car_nickname || r.car_model || '')}</td><td class="n">${fmtMs(r.elapsed_ms)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="empty">Nobody has a time here yet. Be the first.</p>';
+}
+
+/* ---------- group drives ---------- */
+async function drivesView(){
+  $app.innerHTML = head() + `<div class="wrap"><div class="row"><h2>Group drives</h2><button class="sm sp" id="nw">Plan a drive</button></div><div id="gl"><p class="empty">Loading…</p></div></div>`;
+  bindSignout(); document.getElementById('nw').onclick = planDrive;
+  const since = new Date(Date.now() - 30*864e5).toISOString();
+  const { data } = await sb.from('group_drives')
+    .select('*, organiser:profiles!group_drives_organiser_id_fkey(display_name), group_drive_rsvps(member_id,status,car_id, profiles(display_name)), group_drive_segments(position, segments(name,direction))')
+    .gte('starts_at', since).order('starts_at');
+  const now = Date.now();
+  document.getElementById('gl').innerHTML = (data || []).map(g => {
+    const going = g.group_drive_rsvps.filter(r => r.status==='going'), maybe = g.group_drive_rsvps.filter(r => r.status==='maybe');
+    const myR = g.group_drive_rsvps.find(r => r.member_id === S.user.id)?.status, past = new Date(g.starts_at) < now;
+    const passes = g.group_drive_segments.sort((a,b)=>a.position-b.position).map(x => x.segments ? `${x.segments.name} (${x.segments.direction})` : '').filter(Boolean);
+    return `<div class="card"><div class="row"><span class="pill ${past?'':'red'}">${past?'Done':'Coming up'}</span><span class="mute">${fmtDate(g.starts_at)}</span></div>
+      <h2 style="margin:10px 0 4px">${esc(g.title)}</h2>
+      ${g.meet_point ? `<p><b>Meet:</b> ${esc(g.meet_point)}</p>` : ''}${passes.length ? `<p><b>Passes:</b> ${esc(passes.join(', '))}</p>` : ''}
+      ${g.description ? `<p class="mute">${esc(g.description)}</p>` : ''}
+      <p class="mute">Going (${going.length}): ${esc(going.map(r => r.profiles?.display_name).join(', ') || 'nobody yet')}${maybe.length ? ` · Maybe: ${esc(maybe.map(r => r.profiles?.display_name).join(', '))}` : ''}</p>
+      ${past ? '' : `<div class="seg">${['going','maybe','not_going'].map(s => `<button class="sm ${myR===s?'on':'ghost'}" data-g="${esc(g.id)}" data-s="${s}">${{going:'I’m in',maybe:'Maybe',not_going:'Can’t make it'}[s]}</button>`).join('')}</div>`}
+    </div>`; }).join('') || '<p class="empty">No drives planned. Plan the first one.</p>';
+  document.querySelectorAll('[data-g]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    await sb.from('group_drive_rsvps').upsert({ group_drive_id: b.dataset.g, member_id: S.user.id, status: b.dataset.s, car_id: S.cars[0]?.id || null, updated_at: new Date().toISOString() });
+    drivesView();
+  });
+}
+async function planDrive(){
+  const { data: segs } = await sb.from('segments').select('id,name,direction').eq('is_active', true).order('name').order('direction');
+  $app.innerHTML = head() + `<div class="wrap"><p><a href="#drives">← Group drives</a></p><h2>Plan a drive</h2><form class="card" id="pf">
+    <label for="t">Name</label><input id="t" required placeholder="Sunday run to Kleinmond">
+    <label for="d">Date and time</label><input id="d" type="datetime-local" required>
+    <label for="m">Meeting point</label><input id="m" placeholder="Engen, Gordon’s Bay">
+    <label>Passes on the route</label>${(segs||[]).map(s => `<label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" value="${esc(s.id)}" style="width:22px;min-height:22px"> ${esc(s.name)} · ${esc(s.direction)}</label>`).join('')}
+    <label for="x">Notes for the crew</label><textarea id="x"></textarea>
+    <p class="err" id="pe"></p><button style="width:100%">Post the drive</button></form></div>`;
+  bindSignout();
+  document.getElementById('pf').onsubmit = async e => {
+    e.preventDefault();
+    const { data, error } = await sb.from('group_drives').insert({ title: t.value.trim(), starts_at: new Date(d.value).toISOString(),
+      meet_point: m.value.trim() || null, description: x.value.trim() || null, organiser_id: S.user.id }).select().single();
+    if (error) return pe.textContent = error.message;
+    const ids = [...document.querySelectorAll('#pf input[type=checkbox]:checked')].map((c, i) => ({ group_drive_id: data.id, segment_id: c.value, position: i + 1 }));
+    if (ids.length) await sb.from('group_drive_segments').insert(ids);
+    await sb.from('group_drive_rsvps').insert({ group_drive_id: data.id, member_id: S.user.id, status: 'going', car_id: S.cars[0]?.id || null });
+    location.hash = 'drives'; drivesView();
+  };
+}
+
+/* ---------- record a drive (phone GPS) ---------- */
+function recordView(){
+  const r = S.rec;
+  $app.innerHTML = head() + `<div class="wrap"><h2>Record a drive</h2>
+    <p class="mute">Uses your phone’s GPS. Keep the app open with the screen on, and the phone in a mount. Your first run on each pass sets its timing lines.</p>
+    <div class="card" style="text-align:center">
+      <div class="big" id="spd">${r ? '0' : '–'}</div><div class="mute">km/h</div>
+      <div class="gauge"><div><b id="tm">0:00</b><span>time</span></div><div><b id="ds">0.0</b><span>km</span></div><div><b id="mx">0</b><span>top km/h</span></div></div>
+      <p class="mute" id="gs">${r ? '<span class="rec-dot"></span>Recording' : 'Ready'}</p>
+      ${r ? '<button id="stop" style="width:100%">Stop and save</button>' :
+        `<label for="car" style="text-align:left">Car</label><select id="car">${S.cars.map(c => `<option value="${esc(c.id)}">${esc(carName(c))}</option>`).join('') || '<option value="">Add a car in Garage first</option>'}</select>
+         <p></p><button id="go" style="width:100%">Start recording</button>`}
+    </div></div>`;
+  bindSignout();
+  if (r) { document.getElementById('stop').onclick = stopRec; paintRec(); }
+  else document.getElementById('go').onclick = startRec;
+}
+async function startRec(){
+  if (!('geolocation' in navigator)) return alertBox('This phone can’t share its location with the browser.');
+  S.rec = { car_id: document.getElementById('car').value || null, start: Date.now(), pts: [], dist: 0, max: 0, spd: 0, wl: null };
+  try { S.rec.wl = await navigator.wakeLock?.request('screen'); } catch (e) {}
+  S.rec.watch = navigator.geolocation.watchPosition(p => {
+    const r = S.rec; if (!r) return; const c = p.coords;
+    const pt = { t: p.timestamp, lat: +c.latitude.toFixed(6), lng: +c.longitude.toFixed(6), acc: Math.round(c.accuracy), spd: c.speed != null ? +(c.speed*3.6).toFixed(1) : null, alt: c.altitude != null ? Math.round(c.altitude) : null };
+    const last = r.pts[r.pts.length - 1];
+    if (c.accuracy <= 30 && last) { const d = haversine(last, pt); if (d < 500) r.dist += d; }
+    r.pts.push(pt); r.spd = pt.spd ?? 0; if (c.accuracy <= 30 && pt.spd != null) r.max = Math.max(r.max, pt.spd);
+    paintRec();
+  }, err => { const g = document.getElementById('gs'); if (g) g.textContent = err.code === 1 ? 'Location is blocked. Allow it for this site in your phone settings.' : 'Waiting for GPS…'; },
+  { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  recordView(); S.rec.tick = setInterval(paintRec, 1000);
+}
+function paintRec(){
+  const r = S.rec; if (!r || !document.getElementById('tm')) return;
+  document.getElementById('spd').textContent = Math.round(r.spd || 0);
+  document.getElementById('tm').textContent = fmtDur((Date.now() - r.start) / 1000);
+  document.getElementById('ds').textContent = (r.dist / 1000).toFixed(1);
+  document.getElementById('mx').textContent = Math.round(r.max);
+}
+function stopRec(){
+  const r = S.rec; navigator.geolocation.clearWatch(r.watch); clearInterval(r.tick); try { r.wl?.release(); } catch (e) {}
+  r.end = Date.now();
+  let rating = 0;
+  $app.innerHTML = head() + `<div class="wrap"><h2>Save the drive</h2><div class="card">
+    <div class="gauge"><div><b>${fmtDur((r.end - r.start)/1000)}</b><span>time</span></div><div><b>${(r.dist/1000).toFixed(1)}</b><span>km</span></div><div><b>${Math.round(r.max)}</b><span>top km/h</span></div></div>
+    <label>How was it?</label><div class="stars" id="st">${[1,2,3,4,5].map(n => `<button type="button" data-n="${n}" aria-label="${n} stars">★</button>`).join('')}</div>
+    <label for="nt">Notes</label><textarea id="nt" placeholder="Road, weather, who was there"></textarea>
+    <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="sh" checked style="width:22px;min-height:22px"> Share with the crew</label>
+    <p class="err" id="se"></p><div class="row"><button id="sv">Save drive</button><button class="ghost" id="dc">Discard</button></div></div></div>`;
+  bindSignout();
+  document.querySelectorAll('#st button').forEach(b => b.onclick = () => { rating = +b.dataset.n; document.querySelectorAll('#st button').forEach(x => x.classList.toggle('on', +x.dataset.n <= rating)); });
+  const dc = document.getElementById('dc'); dc.onclick = () => { if (dc.dataset.armed) { S.rec = null; recordView(); } else { dc.dataset.armed = 1; dc.textContent = 'Tap again to discard'; } };
+  document.getElementById('sv').onclick = async () => {
+    const sv = document.getElementById('sv'), se = document.getElementById('se'); sv.disabled = true; se.textContent = 'Saving…';
+    const id = crypto.randomUUID(), path = `${S.user.id}/${id}.json`;
+    const blob = new Blob([JSON.stringify({ version: 1, source: 'phone', points: r.pts })], { type: 'application/json' });
+    const up = await sb.storage.from('drive-logs').upload(path, blob, { contentType: 'application/json' });
+    if (up.error) { sv.disabled = false; return se.textContent = 'Couldn’t upload the track: ' + up.error.message; }
+    const { error } = await sb.from('drives').insert({ id, member_id: S.user.id, car_id: r.car_id, started_at: new Date(r.start).toISOString(), ended_at: new Date(r.end).toISOString(),
+      distance_m: Math.round(r.dist), max_speed_kmh: Math.round(r.max*10)/10, rating: rating || null, notes: document.getElementById('nt').value.trim() || null,
+      log_path: path, shared: document.getElementById('sh').checked });
+    if (error) { sv.disabled = false; return se.textContent = error.message; }
+    S.rec = null;
+    $app.innerHTML = head() + `<div class="wrap"><div class="card" style="text-align:center"><h2 style="margin-top:0">Drive saved</h2><p>${(r.dist/1000).toFixed(1)} km in ${fmtDur((r.end-r.start)/1000)}.</p><a href="#passes">Back to the passes</a></div></div>`;
+    bindSignout();
+  };
+}
+const alertBox = m => { const g = document.getElementById('gs'); if (g) g.textContent = m; };
+
+/* ---------- garage ---------- */
+async function garageView(){
+  await loadCars();
+  $app.innerHTML = head() + `<div class="wrap"><h2>Your garage</h2>${S.cars.map(c => `<div class="card row"><div><div style="font-weight:800;font-size:18px">${esc(carName(c))}</div>
+    <div class="mute">${esc([c.make, c.model, c.variant, c.model_year].filter(Boolean).join(' · '))}</div></div>
+    <button class="sm ghost sp" data-del="${esc(c.id)}">Remove</button></div>`).join('') || '<p class="empty">No cars yet.</p>'}
+    <h2>Add a car</h2><form class="card" id="cf">
+      <div class="row"><div style="flex:1 1 140px"><label for="mk">Make</label><input id="mk" required placeholder="Porsche"></div><div style="flex:1 1 140px"><label for="md">Model</label><input id="md" required placeholder="911 Carrera"></div></div>
+      <div class="row"><div style="flex:1 1 140px"><label for="vr">Version</label><input id="vr" placeholder="991.2 GTS"></div><div style="flex:1 1 100px"><label for="yr">Year</label><input id="yr" type="number" inputmode="numeric" min="1950" max="2100"></div></div>
+      <label for="nk">Nickname (optional)</label><input id="nk">
+      <p class="err" id="ce"></p><button style="width:100%">Add car</button></form></div>`;
+  bindSignout();
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (b.dataset.armed) { await sb.from('cars').delete().eq('id', b.dataset.del); garageView(); }
+    else { b.dataset.armed = 1; b.textContent = 'Tap again to remove'; }
+  });
+  document.getElementById('cf').onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await sb.from('cars').insert({ owner_id: S.user.id, make: mk.value.trim(), model: md.value.trim(), variant: vr.value.trim() || null,
+      model_year: yr.value ? +yr.value : null, nickname: nk.value.trim() || null });
+    if (error) return ce.textContent = error.message; garageView();
+  };
+}
+async function loadCars(){ const { data } = await sb.from('cars').select('*').eq('owner_id', S.user.id).order('created_at'); S.cars = data || []; }
+
+/* ---------- crew (admins) ---------- */
+async function crewView(){
+  $app.innerHTML = head() + `<div class="wrap"><h2>The crew</h2><div id="cl"><p class="empty">Loading…</p></div></div>`;
+  bindSignout();
+  const { data } = await sb.from('profiles').select('id,display_name,role,created_at').order('created_at');
+  const pend = (data||[]).filter(p => p.role==='pending'), mem = (data||[]).filter(p => p.role!=='pending');
+  document.getElementById('cl').innerHTML = `<h2 style="font-size:20px">Waiting for approval</h2>${pend.map(p => `<div class="card row"><div><b>${esc(p.display_name || 'No name')}</b><div class="mute">Joined ${fmtDate(p.created_at)}</div></div>
+    <button class="sm sp" data-ok="${esc(p.id)}">Approve</button></div>`).join('') || '<p class="mute">Nobody waiting.</p>'}
+    <h2 style="font-size:20px">Members (${mem.length})</h2><div class="card">${mem.map(p => `<div class="row" style="padding:6px 0"><span>${esc(p.display_name)}</span>${p.role==='admin'?'<span class="pill red sp">Admin</span>':''}</div>`).join('')}</div>`;
+  document.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { b.disabled = true; await sb.from('profiles').update({ role: 'member' }).eq('id', b.dataset.ok); crewView(); });
+}
+
+/* ---------- routing ---------- */
+const VIEWS = { passes: passesView, drives: drivesView, record: recordView, garage: garageView, crew: crewView };
+function route(){
+  if (!S.me || S.me.role === 'pending') return;
+  let k = location.hash.slice(1); if (!VIEWS[k] || (k==='crew' && S.me.role!=='admin')) k = 'passes';
+  tabs(); VIEWS[k](); window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+
+async function boot(){
+  const { data: { session } } = await sb.auth.getSession();
+  S.user = session?.user || null;
+  if (!S.user) { S.me = null; return authView(); }
+  const { data: me, error } = await sb.from('profiles').select('*').eq('id', S.user.id).single();
+  if (error && error.code !== 'PGRST116') {
+    $tabs.classList.add('hidden');
+    $app.innerHTML = `<div class="wrap"><div class="hero"><img src="logo.jpg" alt=""></div><div class="card" style="text-align:center"><p>Can’t reach the club right now. Check your signal.</p><button id="rt">Try again</button></div></div>`;
+    return document.getElementById('rt').onclick = boot;
+  }
+  S.me = me;
+  if (!me || me.role === 'pending') return pendingView();
+  await loadCars(); route();
+}
+let lastUid;
+sb.auth.onAuthStateChange((ev, session) => { const uid = session?.user?.id || null; if (uid !== lastUid) { lastUid = uid; boot(); } });
+}
+</script>
+</body>
+</html>
