@@ -24,7 +24,7 @@
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:#050505;color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;
   padding-bottom:calc(76px + env(safe-area-inset-bottom))}
-h1,h2,.rye{font-family:Rye,Georgia,serif;font-weight:400;letter-spacing:.01em;line-height:1.05;margin:0}
+h1,h2,.rye{font-family:var(--hfont,Rye),Georgia,serif;font-weight:400;letter-spacing:.01em;line-height:1.05;margin:0}
 h1{font-size:clamp(30px,8vw,44px);color:var(--red2)}
 h2{font-size:24px;margin:28px 0 10px}
 p{margin:.4em 0}
@@ -82,6 +82,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .card{background:rgba(20,20,20,.9);box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
 header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .badge{position:absolute;top:4px;left:calc(50% + 6px);min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--red2);color:#fff;font:800 12px/20px Archivo,sans-serif;text-align:center}
+.clubsw{background:transparent;padding:0;min-height:40px;font:400 calc(20px * var(--hsize,1)) var(--hfont,Rye),Georgia,serif;color:var(--ink)}
+.clubsw span{font-size:14px;color:var(--mute)}
 .hidden{display:none!important}
 .gdial{position:relative;width:min(86vw,420px);aspect-ratio:1;margin:0 auto 14px;border-radius:50%;overflow:hidden;background:#000;touch-action:none;-webkit-user-select:none;user-select:none}
 .gdial img,.gdial svg{position:absolute;inset:0;width:100%;height:100%}
@@ -99,7 +101,7 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
-<div id="app"><div class="hero"><img src="logo.jpg" alt="Motley Crew Car Club, Cape Town"><p class="mute">Starting up…</p></div></div>
+<div id="app"><div class="hero"><p class="mute">Starting up…</p></div></div>
 <nav class="tabs hidden" id="tabs"></nav>
 <script>
 {
@@ -108,7 +110,28 @@ const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 const DEMO = new URLSearchParams(location.search).has('demo');
 const sb = DEMO ? MCDemo.client() : supabase.createClient(SB_URL, SB_KEY);
 const $app = document.getElementById('app'), $tabs = document.getElementById('tabs');
-const S = { user: null, me: null, cars: [], rec: null };
+const S = { user: null, me: null, cars: [], rec: null, club: null, role: null, clubs: [] };
+const isAdmin = () => S.role === 'admin' || !!S.me?.is_owner;
+const LOGO = () => S.club?.logo || 'logo.jpg';
+const clubLink = (slug, extra = '') => location.origin + location.pathname + '?club=' + encodeURIComponent(slug) + extra;
+function lighten(hex, k){ const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * k)); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); }
+async function loadClub(){
+  const q = new URLSearchParams(location.search).get('club');
+  let slug = q; if (!slug) { try { slug = localStorage.getItem('mc_club'); } catch (e) {} }
+  slug = slug || 'motley-crew';
+  let { data } = await sb.from('clubs').select('*').eq('slug', slug).maybeSingle();
+  if (!data) ({ data } = await sb.from('clubs').select('*').eq('slug', 'motley-crew').maybeSingle());
+  if (!data) return false;
+  S.club = data; try { localStorage.setItem('mc_club', data.slug); } catch (e) {}
+  const r = document.documentElement.style;
+  r.setProperty('--red', data.accent); r.setProperty('--red2', lighten(data.accent, 0.18)); r.setProperty('--hfont', data.heading_font);
+  if (data.heading_font === 'Michroma') r.setProperty('--hsize', '0.82');
+  document.title = data.name;
+  document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', data.short_name);
+  const icon = data.logo === 'logo.jpg' ? 'apple-touch-icon.png' : data.logo.replace(/\.png$/, '-icon.png');
+  document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"]').forEach(l => l.setAttribute('href', icon));
+  return true;
+}
 
 /* ---------- helpers ---------- */
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -117,9 +140,13 @@ const fmtMs = ms => { if (ms == null) return '–'; const t = Math.round(ms / 10
 const fmtDur = s => { s = Math.floor(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60; return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(x).padStart(2,'0'); };
 const fmtDate = d => new Date(d).toLocaleString('en-ZA', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
 const carName = c => c ? (c.nickname || `${c.make} ${c.model}`) : '';
-const head = () => `<header class="top"><img src="logo.jpg" alt=""><div class="rye" style="font-size:20px">Motley Crew</div>
-  <div class="who">${esc(S.me?.display_name || '')}<br><a href="#" id="signout">Sign out</a></div></header>`;
-function bindSignout(){ const a = document.getElementById('signout'); if (a) a.onclick = async e => { e.preventDefault(); await sb.auth.signOut(); }; }
+const head = () => `<header class="top"><img src="${esc(LOGO())}" alt=""><div>
+    ${S.clubs.length > 1 ? `<button class="clubsw" id="clubsw" aria-label="Switch club">${esc(S.club.short_name)} <span aria-hidden="true">▾</span></button>` : `<div class="rye" style="font-size:calc(20px * var(--hsize,1))">${esc(S.club?.short_name || '')}</div>`}</div>
+  <div class="who">${esc(S.me?.display_name || '')}<br><a href="#" id="signout">Sign out</a></div></header>
+  ${S.clubs.length > 1 ? `<div id="clubmenu" class="hidden" style="position:sticky;top:76px;z-index:6;background:#000;border-bottom:1px solid var(--line);padding:6px max(4vw,16px)">
+    ${S.clubs.map(c => `<a href="${esc(clubLink(c.slug))}" class="row" style="padding:10px 0;text-decoration:none;color:var(--ink)"><img src="${esc(c.logo)}" alt="" style="width:34px;height:34px;border-radius:50%"><b>${esc(c.name)}</b>${c.id === S.club.id ? '<span class="pill sp">Here</span>' : ''}</a>`).join('')}</div>` : ''}`;
+function bindSignout(){ const a = document.getElementById('signout'); if (a) a.onclick = async e => { e.preventDefault(); await sb.auth.signOut(); };
+  const sw = document.getElementById('clubsw'); if (sw) sw.onclick = () => document.getElementById('clubmenu').classList.toggle('hidden'); }
 function haversine(a, b){ const R = 6371000, r = x => x*Math.PI/180; const dLat = r(b.lat-a.lat), dLng = r(b.lng-a.lng);
   const h = Math.sin(dLat/2)**2 + Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
 
@@ -133,31 +160,31 @@ const ICON = {
 };
 const LABEL = { passes:'Passes', drives:'Group drives', record:'My drives', garage:'Garage', crew:'Crew' };
 function tabs(){
-  const list = ['passes','drives','record','garage'].concat(S.me?.role === 'admin' ? ['crew'] : []);
+  const list = ['passes','drives','record','garage'].concat(isAdmin() ? ['crew'] : []);
   let cur = location.hash.slice(1) || 'passes'; if (cur.startsWith('drive-')) cur = 'drives'; if (cur.startsWith('mydrive-')) cur = 'record';
   $tabs.style.setProperty('--n', list.length);
   $tabs.innerHTML = list.map(k => `<a href="#${k}" class="${k===cur?'cur':''}" style="position:relative">${ICON[k]}${LABEL[k]}${k === 'crew' && S.waiting ? `<span class="badge" aria-label="${S.waiting} waiting">${S.waiting}</span>` : ''}</a>`).join('');
   $tabs.classList.remove('hidden');
 }
 async function countWaiting(){   /* admins: how many sign-ups are waiting (shown on the Crew tab) */
-  if (S.me?.role !== 'admin') return;
-  const { count } = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'pending');
+  if (!isAdmin()) return;
+  const { count } = await sb.from('club_members').select('user_id', { count: 'exact', head: true }).eq('club_id', S.club.id).eq('role', 'pending');
   if ((count || 0) !== (S.waiting || 0)) { S.waiting = count || 0; tabs(); }
 }
 
 /* ---------- sign in ---------- */
 function authView(mode = 'in', msg = ''){
   $tabs.classList.add('hidden');
-  $app.innerHTML = `<div class="wrap"><div class="hero"><img src="logo.jpg" alt="Motley Crew Car Club, Cape Town"></div>
+  $app.innerHTML = `<div class="wrap"><div class="hero"><img src="${esc(LOGO())}" alt="${esc(S.club?.name || '')}"></div>
   <div class="card"><div class="seg" role="tablist">
-    <button class="sm ${mode==='in'?'on':'ghost'}" id="mIn">Sign in</button><button class="sm ${mode==='up'?'on':'ghost'}" id="mUp">Join the crew</button></div>
+    <button class="sm ${mode==='in'?'on':'ghost'}" id="mIn">Sign in</button><button class="sm ${mode==='up'?'on':'ghost'}" id="mUp">Join the club</button></div>
   <form id="af">
     ${mode==='up' ? '<label for="nm">Your name</label><input id="nm" autocomplete="name" required>' : ''}
     <label for="em">Email</label><input id="em" type="email" autocomplete="email" required>
     <label for="pw">Password</label><input id="pw" type="password" minlength="8" autocomplete="${mode==='up'?'new-password':'current-password'}" required>
     <p class="err" id="ae">${esc(msg)}</p>
     <button style="width:100%">${mode==='up' ? 'Create account' : 'Sign in'}</button>
-  </form></div><p style="text-align:center"><a href="${location.pathname}?demo#passes">New here? See how the app works first</a></p></div>`;
+  </form></div><p style="text-align:center"><a href="${esc(clubLink(S.club.slug, '&demo#passes'))}">New here? See how the app works first</a></p></div>`;
   document.getElementById('mIn').onclick = () => authView('in');
   document.getElementById('mUp').onclick = () => authView('up');
   document.getElementById('af').onsubmit = async e => {
@@ -166,7 +193,7 @@ function authView(mode = 'in', msg = ''){
     if (mode === 'up') {
       const nm = document.getElementById('nm').value.trim();
       const { data, error } = await sb.auth.signUp({ email: em, password: pw,
-        options: { data: { display_name: nm }, emailRedirectTo: location.origin + location.pathname } });
+        options: { data: { display_name: nm, club: S.club.slug }, emailRedirectTo: clubLink(S.club.slug) } });
       if (error) return $e.textContent = error.message;
       if (!data.session) authView('in', 'Check your email and tap the link to confirm, then sign in here.');
     } else {
@@ -178,12 +205,15 @@ function authView(mode = 'in', msg = ''){
 
 function pendingView(){
   $tabs.classList.add('hidden');
-  $app.innerHTML = head() + `<div class="wrap"><div class="hero"><img src="logo.jpg" alt=""></div>
-  <div class="card" style="text-align:center">${S.me?.role === 'declined'
+  $app.innerHTML = head() + `<div class="wrap"><div class="hero"><img src="${esc(LOGO())}" alt=""></div>
+  <div class="card" style="text-align:center">${S.role === 'none'
+    ? `<h2 style="margin-top:0">Join ${esc(S.club.name)}</h2><p>You’re signed in, but not part of this club yet. Ask to join and a club admin will approve you.</p><button id="askjoin">Ask to join</button><p></p>`
+    : S.role === 'declined'
     ? '<h2 style="margin-top:0">Not approved</h2><p>This account wasn’t approved for the club. If you think that’s a mistake, ask a club admin.</p>'
     : '<h2 style="margin-top:0">Almost in</h2><p>Your account is waiting for a club admin to approve it. Pull down to refresh once you’ve had the nod.</p>'}
   <button class="ghost" id="rf">Check again</button></div></div>`;
   bindSignout(); document.getElementById('rf').onclick = boot;
+  const aj = document.getElementById('askjoin'); if (aj) { document.getElementById('rf').classList.add('hidden'); aj.onclick = async () => { aj.disabled = true; await sb.rpc('join_club', { p_slug: S.club.slug }); boot(); }; }
 }
 
 /* ---------- passes ---------- */
@@ -211,9 +241,9 @@ async function passesView(){
 async function leaderboard(id, title){
   $app.innerHTML = head() + `<div class="wrap"><p><a href="#passes">← Passes</a></p><h2>${esc(title)}</h2><div id="lb"><p class="empty">Loading…</p></div><div id="mr"></div></div>`;
   bindSignout();
-  const admin = S.me.role === 'admin';
+  const admin = isAdmin();
   const [{ data, error }, { data: runs }] = await Promise.all([
-    sb.rpc('club_pass_leaderboard', { p_segment: id }),
+    sb.rpc('club_pass_leaderboard', { p_segment: id, p_club: S.club.id }),
     sb.from('segment_efforts').select('elapsed_ms,recorded_at,car_id').eq('segment_id', id).eq('member_id', S.user.id).order('recorded_at', { ascending: false })
   ]);
   if (error) { document.getElementById('lb').innerHTML = '<p class="err">Couldn’t load the leaderboard. Try again.</p>'; return; }
@@ -297,15 +327,15 @@ const who = r => (r.profiles?.display_name || '') + (r.cars ? ` (${carName(r.car
 const driveLink = id => location.origin + location.pathname + '#drive-' + id;
 
 async function drivesView(focus){
-  const isAdmin = S.me.role === 'admin';
-  $app.innerHTML = head() + `<div class="wrap"><div class="row"><h2>Group drives</h2>${isAdmin ? '<button class="sm sp" id="nw">Plan a drive</button>' : ''}</div><div id="gl"><p class="empty">Loading…</p></div></div>`;
-  bindSignout(); if (isAdmin) document.getElementById('nw').onclick = planDrive;
+  const isAdm = isAdmin();
+  $app.innerHTML = head() + `<div class="wrap"><div class="row"><h2>Group drives</h2>${isAdm ? '<button class="sm sp" id="nw">Plan a drive</button>' : ''}</div><div id="gl"><p class="empty">Loading…</p></div></div>`;
+  bindSignout(); if (isAdm) document.getElementById('nw').onclick = planDrive;
   const since = new Date(Date.now() - 60*864e5).toISOString();
   const { data, error } = await sb.from('group_drives')
     .select('*, organiser:profiles!group_drives_organiser_id_fkey(display_name), group_drive_rsvps(member_id,status,car_id, profiles(display_name), cars(make,model,nickname)), group_drive_segments(position, segments(name,direction)), group_drive_awards(award,winner_name,car,note)')
-    .gte('starts_at', since).order('starts_at', { ascending: false });
+    .eq('club_id', S.club.id).gte('starts_at', since).order('starts_at', { ascending: false });
   if (error) { document.getElementById('gl').innerHTML = '<p class="err">Couldn’t load the drives. Try again.</p>'; return; }
-  const now = Date.now(), admin = S.me.role === 'admin';
+  const now = Date.now(), admin = isAdmin();
   const list = data || [];
   /* coming-up drives first (soonest first), then finished ones (latest first) */
   const up = list.filter(g => new Date(g.starts_at) >= now - 6*36e5).reverse(), done = list.filter(g => new Date(g.starts_at) < now - 6*36e5);
@@ -434,7 +464,7 @@ async function planDrive(){
   $ml.addEventListener('change', readLink); $ml.addEventListener('paste', () => setTimeout(readLink, 0));
   document.getElementById('pf').onsubmit = async e => {
     e.preventDefault();
-    const { data, error } = await sb.from('group_drives').insert({ title: t.value.trim(), starts_at: new Date(d.value).toISOString(),
+    const { data, error } = await sb.from('group_drives').insert({ club_id: S.club.id, title: t.value.trim(), starts_at: new Date(d.value).toISOString(),
       meet_point: m.value.trim() || null, description: x.value.trim() || null, organiser_id: S.user.id,
       route_url: S.route?.url || null, route_stops: S.route?.stops || null }).select().single();
     if (error) return pe.textContent = error.message;
@@ -640,7 +670,7 @@ function stopRec(){
     <p class="mute">Only you and the club admins see your drive details. Pass times go on the club leaderboard.</p>
     <p class="err" id="se"></p><div class="row"><button id="sv">Save drive</button><button class="ghost" id="dc">Discard</button></div></div></div>`;
   bindSignout();
-  sb.from('group_drives').select('id,title,starts_at').gte('starts_at', new Date(r.start - 864e5).toISOString()).lte('starts_at', new Date(r.end + 36e5).toISOString()).order('starts_at').then(({ data }) => {
+  sb.from('group_drives').select('id,title,starts_at').eq('club_id', S.club.id).gte('starts_at', new Date(r.start - 864e5).toISOString()).lte('starts_at', new Date(r.end + 36e5).toISOString()).order('starts_at').then(({ data }) => {
     if (!data?.length || !document.getElementById('gd')) return;
     document.getElementById('gd').innerHTML = '<option value="">No, a drive on my own</option>' + data.map(g => `<option value="${esc(g.id)}">${esc(g.title)}</option>`).join('');
     document.getElementById('gd').value = data[data.length - 1].id; document.getElementById('gdw').classList.remove('hidden');
@@ -727,10 +757,12 @@ const opts = list => list.map(v => `<option value="${esc(v)}"></option>`).join('
 /* ---------- garage ---------- */
 async function garageView(){
   const [, crewRes] = await Promise.all([loadCars(),
-    sb.from('cars').select('id,make,model,variant,model_year,nickname,photo_path, owner:profiles!cars_owner_id_fkey(display_name)').neq('owner_id', S.user.id).order('created_at')]);
+    sb.from('club_members').select('user_id').eq('club_id', S.club.id).in('role', ['member','admin']).then(async ({ data: ms }) => {
+      const ids = (ms || []).map(m => m.user_id).filter(x => x !== S.user.id); if (!ids.length) return { data: [] };
+      return sb.from('cars').select('id,make,model,variant,model_year,nickname,photo_path, owner:profiles!cars_owner_id_fkey(display_name)').in('owner_id', ids).neq('owner_id', S.user.id).order('created_at'); })]);
   const crew = crewRes?.data || [];
   const open = !S.cars.length;
-  $app.innerHTML = head() + `<div class="wrap"><h2>The Motley Crew garage</h2>
+  $app.innerHTML = head() + `<div class="wrap"><h2>The ${esc(S.club.short_name)} garage</h2>
     <div class="row"><h3 class="rye" style="font-size:20px;margin:6px 0;color:var(--red2)">Your cars</h3><button class="sm sp ${open ? 'hidden' : ''}" id="addc">Add a car</button></div>
     ${S.cars.length ? '' : '<div class="card"><b>Welcome to the crew.</b> Add your car so the crew can see what you drive.</div>'}${S.cars.map(c => `<div class="card">
     ${c.photo_path ? `<img class="carpic" data-pic="${esc(c.photo_path)}" alt="${esc(carName(c))}">` : `<label class="carph" for="f-${esc(c.id)}">Add a photo of your car</label>`}
@@ -812,10 +844,13 @@ async function showPics(){
 async function loadCars(){ const { data } = await sb.from('cars').select('*').eq('owner_id', S.user.id).order('created_at'); S.cars = data || []; }
 
 /* ---------- crew (admins) ---------- */
+const setRole = (uid, role) => sb.from('club_members').update({ role }).eq('club_id', S.club.id).eq('user_id', uid);
 async function crewView(){
-  $app.innerHTML = head() + `<div class="wrap"><h2>The crew</h2><div id="cl"><p class="empty">Loading…</p></div></div>`;
+  $app.innerHTML = head() + `<div class="wrap"><h2>${esc(S.club.short_name)} members</h2><div id="cl"><p class="empty">Loading…</p></div></div>`;
   bindSignout();
-  const [{ data: waiting }, { data: all }] = await Promise.all([sb.rpc('club_pending_members'), sb.from('profiles').select('id,display_name,role,created_at').order('created_at')]);
+  const [{ data: waiting }, { data: ms }] = await Promise.all([sb.rpc('club_pending_members', { p_club: S.club.id }),
+    sb.from('club_members').select('user_id,role,created_at, profiles(display_name)').eq('club_id', S.club.id).in('role', ['member','admin']).order('created_at')]);
+  const all = (ms || []).map(m => ({ id: m.user_id, role: m.role, created_at: m.created_at, display_name: m.profiles?.display_name || '' }));
   const pend = (waiting || []).filter(p => p.role === 'pending'), dec = (waiting || []).filter(p => p.role === 'declined');
   const mem = (all || []).filter(p => p.role === 'member' || p.role === 'admin');
   S.waiting = pend.length; tabs();
@@ -829,46 +864,52 @@ async function crewView(){
       <p class="mute" style="margin-top:8px">Admins can plan drives, approve members, announce awards and see everyone’s times.</p></div>
     ${dec.length ? `<details style="margin-top:16px"><summary class="mute">Declined (${dec.length})</summary><div class="card">${dec.map(p => `<div class="row" style="padding:6px 0"><span>${esc(p.display_name || 'No name')} <span class="mute">${esc(p.email || '')}</span></span>
       <button class="sm ghost sp" data-ok="${esc(p.id)}">Approve after all</button></div>`).join('')}</div></details>` : ''}`;
-  document.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { b.disabled = true; await sb.from('profiles').update({ role: 'member' }).eq('id', b.dataset.ok); crewView(); });
+  document.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { b.disabled = true; await setRole(b.dataset.ok, 'member'); crewView(); });
   document.querySelectorAll('[data-no]').forEach(b => b.onclick = async () => {
     if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to decline'; return; }
-    b.disabled = true; await sb.from('profiles').update({ role: 'declined' }).eq('id', b.dataset.no); crewView();
+    b.disabled = true; await setRole(b.dataset.no, 'declined'); crewView();
   });
   document.querySelectorAll('[data-role]').forEach(b => b.onclick = async () => {
     if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to confirm'; return; }
-    b.disabled = true; await sb.from('profiles').update({ role: b.dataset.to }).eq('id', b.dataset.role); crewView();
+    b.disabled = true; await setRole(b.dataset.role, b.dataset.to); crewView();
   });
 }
 
 /* ---------- routing ---------- */
 const VIEWS = { passes: passesView, drives: drivesView, record: recordView, garage: garageView, crew: crewView };
 function route(){
-  if (!S.me || S.me.role === 'pending' || S.me.role === 'declined') return;
+  if (!S.me || !(S.role === 'member' || isAdmin())) return;
   let k = location.hash.slice(1);
   if (k.startsWith('drive-')) { tabs(); window.scrollTo(0, 0); return drivesView(k.slice(6)); }
   if (k.startsWith('mydrive-')) { tabs(); window.scrollTo(0, 0); return myDriveView(k.slice(8)); }
-  if (!VIEWS[k] || (k==='crew' && S.me.role!=='admin')) k = 'passes';
+  if (!VIEWS[k] || (k==='crew' && !isAdmin())) k = 'passes';
   tabs(); VIEWS[k](); window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
 
 async function boot(){
+  if (!S.club && !(await loadClub())) { $app.innerHTML = '<div class="wrap"><div class="card" style="text-align:center"><p>Can’t reach the club right now. Check your signal.</p><button id="rt">Try again</button></div></div>'; return document.getElementById('rt').onclick = boot; }
   const { data: { session } } = await sb.auth.getSession();
   S.user = session?.user || null;
   if (!S.user) { S.me = null; return authView(); }
   const { data: me, error } = await sb.from('profiles').select('*').eq('id', S.user.id).single();
   if (error && error.code !== 'PGRST116') {
     $tabs.classList.add('hidden');
-    $app.innerHTML = `<div class="wrap"><div class="hero"><img src="logo.jpg" alt=""></div><div class="card" style="text-align:center"><p>Can’t reach the club right now. Check your signal.</p><button id="rt">Try again</button></div></div>`;
+    $app.innerHTML = `<div class="wrap"><div class="hero"><img src="${esc(LOGO())}" alt=""></div><div class="card" style="text-align:center"><p>Can’t reach the club right now. Check your signal.</p><button id="rt">Try again</button></div></div>`;
     return document.getElementById('rt').onclick = boot;
   }
   S.me = me;
-  if (!me || me.role === 'pending' || me.role === 'declined') return pendingView();
+  const { data: mem } = await sb.from('club_members').select('club_id,role, clubs(*)').eq('user_id', S.user.id);
+  const here = (mem || []).find(m => m.club_id === S.club.id);
+  S.role = here ? here.role : (me?.is_owner ? 'admin' : 'none');
+  if (me?.is_owner) { const { data: cl } = await sb.from('clubs').select('*').order('created_at'); S.clubs = cl || []; }
+  else S.clubs = (mem || []).filter(m => m.role === 'member' || m.role === 'admin').map(m => m.clubs).filter(Boolean);
+  if (!me || !(S.role === 'member' || isAdmin())) return pendingView();
   await loadCars();
   if (!S.cars.length && !location.hash) location.hash = 'garage';
   route();
-  if (DEMO && !S.tour) { S.tour = 1; MCDemo.tour(); }
-  if (S.me.role === 'admin' && !S.waitT) { countWaiting(); S.waitT = setInterval(countWaiting, 60000); }
+  if (DEMO && !S.tour) { S.tour = 1; MCDemo.tour(S.club); }
+  if (isAdmin() && !S.waitT) { countWaiting(); S.waitT = setInterval(countWaiting, 60000); }
 }
 let lastUid;
 sb.auth.onAuthStateChange((ev, session) => { const uid = session?.user?.id || null; if (uid !== lastUid) { lastUid = uid; boot(); } });

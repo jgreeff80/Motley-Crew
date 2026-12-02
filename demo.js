@@ -2,7 +2,13 @@
    Open the app with ?demo (…/Motley-Crew/?demo). Nothing here talks to the club database. */
 window.MCDemo = (() => {
   const ME = 'demo-me';
-  const REAL = location.origin + location.pathname;
+  const SLUG = new URLSearchParams(location.search).get('club') || (() => { try { return localStorage.getItem('mc_club'); } catch (e) { return null; } })() || 'motley-crew';
+  const REAL = location.origin + location.pathname + '?club=' + encodeURIComponent(SLUG);
+  const CLUBS = [
+    { id: 'c-motley', slug: 'motley-crew', name: 'Motley Crew Car Club', short_name: 'Motley Crew', accent: '#bf1e2e', heading_font: 'Rye', logo: 'logo.jpg' },
+    { id: 'c-cayenne', slug: 'sa-cayenne', name: 'SA Custom Cayenne Club', short_name: 'Custom Cayenne', accent: '#d9842b', heading_font: 'Michroma', logo: 'clubs/sa-cayenne.png' }
+  ];
+  const CLUB = CLUBS.find(c => c.slug === SLUG) || CLUBS[0];
   const days = n => new Date(Date.now() + n * 864e5).toISOString();
   const at = (n, h, m = 0) => { const d = new Date(Date.now() + n * 864e5); d.setHours(h, m, 0, 0); return d.toISOString(); };
 
@@ -88,6 +94,9 @@ window.MCDemo = (() => {
     }
     switch (st.table) {
       case 'profiles': return { data: st.single ? data.me : [data.me], error: null };
+      case 'clubs': { const c = st.filters.slug ? (CLUBS.find(x => x.slug === st.filters.slug) || null) : CLUBS; return { data: st.single ? c : (Array.isArray(c) ? c : [c]), error: null }; }
+      case 'club_members': return st.filters.user_id ? { data: [{ club_id: CLUB.id, role: 'member', clubs: CLUB }], error: null }
+        : { data: data.crewCars.map((c, i) => ({ user_id: 'u' + i })), error: null };
       case 'cars': return { data: st.neq ? data.crewCars : data.cars, error: null };
       case 'segments': return { data: data.segments, error: null };
       case 'my_segment_bests': return { data: data.bests, error: null };
@@ -101,7 +110,7 @@ window.MCDemo = (() => {
   function from(table) {
     const st = { table, op: 'select', filters: {}, single: false, payload: null };
     const b = {
-      select() { return b; }, gte() { return b; }, lte() { return b; }, neq(k, v) { st.neq = [k, v]; return b; }, in() { return b; }, order() { return b; },
+      select() { return b; }, gte() { return b; }, lte() { return b; }, neq(k, v) { st.neq = [k, v]; return b; }, in(k, v) { st.inn = [k, v]; return b; }, order() { return b; },
       eq(k, v) { st.filters[k] = v; return b; },
       single() { st.single = true; return b; }, maybeSingle() { st.single = true; return b; },
       insert(p) { st.op = 'insert'; st.payload = Array.isArray(p) ? p[0] : p; return b; },
@@ -136,28 +145,29 @@ window.MCDemo = (() => {
 
   /* ---------- the guided tour ---------- */
   const STEPS = [
-    { hash: 'passes', title: 'Welcome to the Motley Crew app', text: 'This is a demo with sample data, so tap around freely: nothing is saved. Follow the steps here, then join for real at the end.' },
-    { hash: 'garage', title: '1. Add your car', text: 'This is the Motley Crew garage: your cars at the top, the whole crew’s below. Tap Add a car and pick the make, model and generation, with a photo.' },
+    { hash: 'passes', title: 'Welcome to the club app', text: 'This is a demo with sample data, so tap around freely: nothing is saved. Follow the steps here, then join for real at the end.' },
+    { hash: 'garage', title: '1. Add your car', text: 'This is the club garage: your cars at the top, the whole crew’s below. Tap Add a car and pick the make, model and generation, with a photo.' },
     { hash: 'drives', title: '2. Say if you’re in', text: 'Every club drive is posted here and shared to WhatsApp. Tap I’m in, Maybe or Can’t make it, and open the route in Google Maps.' },
     { hash: 'record', title: '3. Record any drive', text: 'Out on your own or with the crew: phone in a mount, screen on, tap Start recording. Your G-meter runs on top, and every drive lands in My drives with its route on a map. Only you and the club admins see them.' },
     { hash: 'passes', title: '4. Your passes', text: 'Your best time on Clarence Drive, Bainskloof and Du Toitskloof. Tap Leaderboard: the crew sees positions only, never times. Scenic drives, not races.' },
     { hash: 'drive-d-last', title: '5. The awards', text: 'After each drive the awards are announced: smoothest, most consistent, hardest braking and a few more. Scroll down to see last Sunday’s.' },
-    { hash: null, title: 'Ready? Join the crew', text: 'Sign up with your name and email. A club admin approves you, then you add your car.', join: true }
+    { hash: null, title: 'Ready? Join the club', text: 'Sign up with your name and email. A club admin approves you, then you add your car.', join: true }
   ];
-  function tour() {
+  function tour(club) {
+    if (club) STEPS[0].title = 'Welcome to the ' + club.short_name + ' app';
     let i = 0;
     const css = document.createElement('style');
     css.textContent = `body{padding-bottom:calc(250px + env(safe-area-inset-bottom))!important}
       #tour{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:7;padding:0 max(3vw,10px) 10px}
-      #tour .tc{max-width:720px;margin:0 auto;background:#f4f1ec;color:#0b0b0b;border-radius:16px;padding:14px 16px;border:3px solid #bf1e2e}
-      #tour h3{font:400 20px/1.1 Rye,Georgia,serif;margin:0 0 6px;color:#9e1825}
+      #tour .tc{max-width:720px;margin:0 auto;background:#f4f1ec;color:#0b0b0b;border-radius:16px;padding:14px 16px;border:3px solid var(--red)}
+      #tour h3{font:400 calc(20px * var(--hsize,1))/1.15 var(--hfont,Rye),Georgia,serif;margin:0 0 6px;color:#222}
       #tour p{margin:0 0 10px;font-size:15px;line-height:1.45}
       #tour .tr{display:flex;gap:8px;align-items:center}
       #tour .dots{margin-right:auto;font-size:13px;color:#555}
       #tour button{min-height:44px}
       #tour .back{background:transparent;color:#0b0b0b;border:1px solid #999}
-      #tour a.join{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 18px;border-radius:999px;background:#bf1e2e;color:#fff;font:600 16px Archivo,sans-serif;text-decoration:none}
-      .demo-flag{position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:8;background:#bf1e2e;color:#fff;font:600 11px Archivo,sans-serif;padding:3px 10px;border-radius:999px;pointer-events:none}`;
+      #tour a.join{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 18px;border-radius:999px;background:var(--red);color:#fff;font:600 16px Archivo,sans-serif;text-decoration:none}
+      .demo-flag{position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:8;background:var(--red);color:#fff;font:600 11px Archivo,sans-serif;padding:3px 10px;border-radius:999px;pointer-events:none}`;
     document.head.appendChild(css);
     const flag = document.createElement('div'); flag.className = 'demo-flag'; flag.textContent = 'Demo · sample data'; document.body.appendChild(flag);
     const box = document.createElement('div'); box.id = 'tour'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box);
@@ -165,7 +175,7 @@ window.MCDemo = (() => {
       const s = STEPS[i];
       box.innerHTML = `<div class="tc"><h3>${s.title}</h3><p>${s.text}</p><div class="tr"><span class="dots">Step ${i + 1} of ${STEPS.length}</span>
         ${i ? '<button class="sm back" id="tb">Back</button>' : ''}
-        ${s.join ? `<a class="join" href="${REAL}">Join the crew</a>` : '<button class="sm" id="tn">Next</button>'}
+        ${s.join ? `<a class="join" href="${REAL}">Join the club</a>` : '<button class="sm" id="tn">Next</button>'}
         ${i ? '' : '<button class="sm back" id="tx">Hide</button>'}</div></div>`;
       const n = document.getElementById('tn'), b = document.getElementById('tb'), x = document.getElementById('tx');
       if (n) n.onclick = () => { i++; go(); };
