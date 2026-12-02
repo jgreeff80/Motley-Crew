@@ -70,6 +70,23 @@ window.MCDemo = (() => {
     ]
   };
 
+  /* the Cayenne club's demo: the same story, told with Cayennes */
+  if (CLUB.slug === 'sa-cayenne') {
+    let j = JSON.stringify(data);
+    [['"make":"BMW","model":"M4","variant":"G82 Competition","model_year":2022', '"make":"Porsche","model":"Cayenne S","variant":"9YA","model_year":2019'],
+     ['"make":"Ford","model":"Mustang GT","variant":"S550","model_year":2018', '"make":"Porsche","model":"Cayenne Diesel","variant":"958.1","model_year":2013'],
+     ['"make":"Toyota","model":"GR Supra","variant":"A90 3.0","model_year":2021', '"make":"Porsche","model":"Cayenne Turbo S E-Hybrid","variant":"9YA","model_year":2021'],
+     ['"make":"Audi","model":"R8","variant":"Gen 2","model_year":2019', '"make":"Porsche","model":"Cayenne Coupé","variant":"9YB","model_year":2020'],
+     ['"model":"911 GT3","variant":"991.2","model_year":2018', '"model":"Cayenne Turbo","variant":"958.1","model_year":2012'],
+     ['"model":"911 Carrera S","variant":"997.2","model_year":2011', '"model":"Cayenne GTS","variant":"958.2","model_year":2016'],
+     ['"make":"BMW","model":"M4"', '"make":"Porsche","model":"Cayenne S"'], ['"make":"Ford","model":"Mustang GT"', '"make":"Porsche","model":"Cayenne Diesel"'],
+     ['"make":"Toyota","model":"GR Supra"', '"make":"Porsche","model":"Cayenne Turbo S E-Hybrid"'],
+     ['BMW M4', 'Cayenne S'], ['Mustang GT', 'Cayenne Diesel'], ['GR Supra', 'Cayenne Turbo S E-Hybrid'], ['Audi R8', 'Cayenne Coupé'],
+     ['911 GT3', 'Cayenne Turbo'], ['911 Carrera S', 'Cayenne GTS'], ['"model":"Cayenne","variant":"958.1 S Diesel"', '"model":"Cayenne S Diesel","variant":"958.1"']
+    ].forEach(([a, b]) => { j = j.split(a).join(b); });
+    Object.assign(data, JSON.parse(j));
+  }
+
   /* a rough sample route: Gordon's Bay along Clarence Drive to Kleinmond */
   const TRACK = [[-34.158,18.866],[-34.168,18.861],[-34.181,18.852],[-34.195,18.842],[-34.208,18.836],[-34.222,18.829],[-34.238,18.823],[-34.252,18.822],[-34.266,18.818],[-34.281,18.815],[-34.298,18.817],[-34.312,18.826],[-34.328,18.835],[-34.343,18.852],[-34.352,18.880],[-34.358,18.910],[-34.356,18.945],[-34.350,18.980],[-34.342,19.010],[-34.338,19.030]];
   let toastT;
