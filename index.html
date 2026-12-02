@@ -864,14 +864,22 @@ async function crewView(){
       <div class="row" style="margin-top:10px"><button class="sm" data-ok="${esc(p.id)}">Approve</button><button class="sm ghost" data-no="${esc(p.id)}">Decline</button></div></div>`).join('')
       || '<p class="mute">Nobody waiting. Share the link and new sign-ups appear here.</p>'}
     <h3 class="rye" style="font-size:20px;margin:24px 0 6px;color:var(--red2)">Members (${mem.length})</h3><div class="card">${mem.map(p => `<div class="row" style="padding:6px 0"><span>${esc(p.display_name)}</span>${p.role==='admin'?'<span class="pill red">Admin</span>':''}
-      ${p.id === S.user.id ? '' : `<button class="sm ghost sp" data-role="${esc(p.id)}" data-to="${p.role==='admin'?'member':'admin'}">${p.role==='admin'?'Remove admin':'Make admin'}</button>`}</div>`).join('')}
-      <p class="mute" style="margin-top:8px">Admins can plan drives, approve members, announce awards and see everyone’s times.</p></div>
+      ${p.id === S.user.id ? '' : `<span class="sp"></span><button class="sm ghost" data-role="${esc(p.id)}" data-to="${p.role==='admin'?'member':'admin'}">${p.role==='admin'?'Remove admin':'Make admin'}</button>
+        <button class="sm ghost" data-rm="${esc(p.id)}" data-n="${esc(p.display_name)}" style="border-color:#6b2a30;color:#ff9a9a">Remove</button>`}</div>`).join('')}
+      <p class="mute" style="margin-top:8px">Admins can plan drives, approve and remove members, announce awards and see everyone’s times. Removing someone takes them out of this club straight away; their own account and cars stay theirs. They can ask to join again, and you decide.</p></div>
     ${dec.length ? `<details style="margin-top:16px"><summary class="mute">Declined (${dec.length})</summary><div class="card">${dec.map(p => `<div class="row" style="padding:6px 0"><span>${esc(p.display_name || 'No name')} <span class="mute">${esc(p.email || '')}</span></span>
       <button class="sm ghost sp" data-ok="${esc(p.id)}">Approve after all</button></div>`).join('')}</div></details>` : ''}`;
   document.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { b.disabled = true; await setRole(b.dataset.ok, 'member'); crewView(); });
   document.querySelectorAll('[data-no]').forEach(b => b.onclick = async () => {
     if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to decline'; return; }
     b.disabled = true; await setRole(b.dataset.no, 'declined'); crewView();
+  });
+  document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+    if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = `Remove ${b.dataset.n.split(' ')[0]}?`; return; }
+    b.disabled = true;
+    const { error } = await sb.from('club_members').delete().eq('club_id', S.club.id).eq('user_id', b.dataset.rm);
+    if (error) { b.textContent = 'Can’t remove'; return; }
+    crewView();
   });
   document.querySelectorAll('[data-role]').forEach(b => b.onclick = async () => {
     if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to confirm'; return; }
