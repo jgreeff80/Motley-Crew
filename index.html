@@ -206,6 +206,62 @@ async function leaderboard(id, title){
 }
 
 /* ---------- group drives ---------- */
+
+/* ---------- reading a Google Maps route ---------- */
+/* rough town positions at each end of the club's passes; a stop within 12 km counts as that end */
+const ENDS = [
+  { pass:'Clarence Drive', side:'A', names:["Gordon's Bay",'Gordons Bay','Strand','Somerset West'], pts:[[-34.158,18.866],[-34.110,18.828],[-34.080,18.850]] },
+  { pass:'Clarence Drive', side:'B', names:['Rooi-Els','Rooiels','Pringle Bay','Betty\'s Bay','Bettys Bay','Kleinmond','Hermanus'], pts:[[-34.298,18.817],[-34.348,18.830],[-34.360,18.920],[-34.338,19.030],[-34.418,19.235]] },
+  { pass:'Bainskloof Pass', side:'A', names:['Wellington'], pts:[[-33.640,19.010]] },
+  { pass:'Bainskloof Pass', side:'B', names:['Wolseley','Ceres','Tulbagh','Prince Alfred Hamlet'], pts:[[-33.413,19.200],[-33.369,19.310],[-33.287,19.138],[-33.290,19.330]] },
+  { pass:'Du Toitskloof Pass', side:'A', names:['Paarl','Klapmuts'], pts:[[-33.730,18.965],[-33.810,18.870]] },
+  { pass:'Du Toitskloof Pass', side:'B', names:['Rawsonville'], pts:[[-33.690,19.315]] }
+];
+const DIRS = { 'Clarence Drive':["Gordon's Bay → Rooi-Els","Rooi-Els → Gordon's Bay"], 'Bainskloof Pass':['Wellington → Wolseley','Wolseley → Wellington'], 'Du Toitskloof Pass':['Paarl → Rawsonville','Rawsonville → Paarl'] };
+const NAMED = [['Clarence Drive',/clarence|clarens drive|kogel ?bay|steenbras/i],['Bainskloof Pass',/bain'?s ?kloof/i],['Du Toitskloof Pass',/du ?toit'?s ?kloof|du kloof/i]];
+
+function parseMapsUrl(raw){
+  const u = new URL(raw); const stops = [];
+  const nameOf = seg => { try { return decodeURIComponent(seg.replace(/\+/g, ' ')).trim(); } catch (e) { return seg; } };
+  const asCoord = t => { const m = /^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/.exec(t); return m ? { lat: +m[1], lng: +m[2] } : null; };
+  const add = t => { if (!t) return; const c = asCoord(t); stops.push(c ? { name: `${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`, lat: c.lat, lng: c.lng } : { name: t }); };
+  if (u.searchParams.get('api') === '1') {
+    add(u.searchParams.get('origin')); (u.searchParams.get('waypoints') || '').split('|').forEach(w => add(w)); add(u.searchParams.get('destination'));
+  } else {
+    const parts = u.pathname.split('/').filter(Boolean);
+    const i = parts.indexOf('dir'), p = parts.indexOf('place');
+    if (i >= 0) { for (const seg of parts.slice(i + 1)) { if (seg.startsWith('@') || seg.startsWith('data=')) break; add(nameOf(seg)); } }
+    else if (p >= 0 && parts[p + 1]) add(nameOf(parts[p + 1]));
+    /* coordinates of named stops are in the data part, in order: !1d<lng>!2d<lat> */
+    const coords = [...decodeURIComponent(u.pathname + u.search).matchAll(/!1d(-?\d+\.\d+)!2d(-?\d+\.\d+)/g)].map(m => ({ lng: +m[1], lat: +m[2] }));
+    const named = stops.filter(s => s.lat == null);
+    if (coords.length === named.length) named.forEach((s, k) => Object.assign(s, coords[k]));
+    if (!stops.length) { const at = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(u.pathname); if (at) add(`${at[1]},${at[2]}`); }
+  }
+  return stops;
+}
+function endOf(stop){
+  for (const e of ENDS) {
+    if (stop.lat != null && e.pts.some(([la, ln]) => haversine({ lat: la, lng: ln }, stop) < 12000)) return e;
+    if (e.names.some(n => stop.name.toLowerCase().includes(n.toLowerCase()))) return e;
+  }
+  return null;
+}
+function passesOn(stops){
+  const found = new Set();
+  for (let k = 0; k + 1 < stops.length; k++) {
+    const a = endOf(stops[k]), b = endOf(stops[k + 1]);
+    if (a && b && a.pass === b.pass && a.side !== b.side) found.add(DIRS[a.pass][a.side === 'A' ? 0 : 1]);
+  }
+  stops.forEach((st, k) => NAMED.forEach(([pass, re]) => {
+    if (!re.test(st.name) || [...found].some(d => DIRS[pass].includes(d))) return;
+    const before = stops.slice(0, k).reverse().map(endOf).find(e => e && e.pass === pass);
+    found.add(DIRS[pass][before && before.side === 'B' ? 1 : 0]);
+  }));
+  return found;
+}
+const shortName = n => n.split(',')[0].trim();
+
 const AWARDS = [
   { k:'smoothest', t:'Smoothest', d:'Silkiest inputs all day' },
   { k:'most_consistent', t:'Most consistent', d:'Same rhythm, pass after pass' },
@@ -219,8 +275,9 @@ const TROPHY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stro
 const driveLink = id => location.origin + location.pathname + '#drive-' + id;
 
 async function drivesView(focus){
-  $app.innerHTML = head() + `<div class="wrap"><div class="row"><h2>Group drives</h2><button class="sm sp" id="nw">Plan a drive</button></div><div id="gl"><p class="empty">Loading…</p></div></div>`;
-  bindSignout(); document.getElementById('nw').onclick = planDrive;
+  const isAdmin = S.me.role === 'admin';
+  $app.innerHTML = head() + `<div class="wrap"><div class="row"><h2>Group drives</h2>${isAdmin ? '<button class="sm sp" id="nw">Plan a drive</button>' : ''}</div><div id="gl"><p class="empty">Loading…</p></div></div>`;
+  bindSignout(); if (isAdmin) document.getElementById('nw').onclick = planDrive;
   const since = new Date(Date.now() - 60*864e5).toISOString();
   const { data, error } = await sb.from('group_drives')
     .select('*, organiser:profiles!group_drives_organiser_id_fkey(display_name), group_drive_rsvps(member_id,status,car_id, profiles(display_name)), group_drive_segments(position, segments(name,direction)), group_drive_awards(award,winner_name,car,note)')
@@ -244,7 +301,8 @@ async function drivesView(focus){
     return `<div class="card" id="drive-${esc(g.id)}"><div class="row"><span class="pill ${past?'':'red'}">${past?'Done':'Coming up'}</span><span class="mute">${fmtDate(g.starts_at)}</span></div>
       <h2 style="margin:10px 0 4px">${esc(g.title)}</h2>
       ${g.meet_point ? `<p><b>Meet:</b> ${esc(g.meet_point)}</p>` : ''}${passes.length ? `<p><b>Passes:</b> ${esc(passes.join(', '))}</p>` : ''}
-      ${g.description ? `<p class="mute">${esc(g.description)}</p>` : ''}
+      ${g.description ? `<p class="mute" style="white-space:pre-line">${esc(g.description)}</p>` : ''}
+      ${g.route_url ? `<p><a class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="${esc(g.route_url)}">Open route in Google Maps</a></p>` : ''}
       <p class="mute">${past ? 'Drove' : 'Going'} (${going.length}): ${esc(going.map(r => r.profiles?.display_name).join(', ') || 'nobody yet')}${!past && maybe.length ? ` · Maybe: ${esc(maybe.map(r => r.profiles?.display_name).join(', '))}` : ''}</p>
       ${past ? '' : `<div class="seg">${['going','maybe','not_going'].map(s => `<button class="sm ${myR===s?'on':'ghost'}" data-g="${esc(g.id)}" data-s="${s}">${{going:'I’m in',maybe:'Maybe',not_going:'Can’t make it'}[s]}</button>`).join('')}</div>
         <p style="margin-top:10px"><a class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`🏁 ${g.title}\n${fmtDate(g.starts_at)}${g.meet_point ? '\nMeet: ' + g.meet_point : ''}\n\nTap to say if you're in:\n${driveLink(g.id)}`)}">Share to WhatsApp</a></p>`}
@@ -300,18 +358,52 @@ async function awardsForm(g){
 }
 async function planDrive(){
   const { data: segs } = await sb.from('segments').select('id,name,direction').eq('is_active', true).order('name').order('direction');
-  $app.innerHTML = head() + `<div class="wrap"><p><a href="#drives">← Group drives</a></p><h2>Plan a drive</h2><form class="card" id="pf">
+  $app.innerHTML = head() + `<div class="wrap"><p><a href="#drives">← Group drives</a></p><h2>Plan a drive</h2>
+    <div class="card"><label for="ml" style="color:var(--ink);font-weight:600;margin-top:0">Google Maps link</label>
+      <p class="mute" style="margin:0 0 6px">In Google Maps, plan the route, tap Share, copy the link and paste it here. The drive fills itself in.</p>
+      <input id="ml" type="url" inputmode="url" placeholder="https://maps.app.goo.gl/…" autocomplete="off">
+      <p class="err" id="me" style="margin:6px 0 0"></p><div id="ms"></div></div>
+    <form class="card" id="pf">
     <label for="t">Name</label><input id="t" required placeholder="Sunday run to Kleinmond">
     <label for="d">Date and time</label><input id="d" type="datetime-local" required>
     <label for="m">Meeting point</label><input id="m" placeholder="Engen, Gordon’s Bay">
-    <label>Passes on the route</label>${(segs||[]).map(s => `<label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" value="${esc(s.id)}" style="width:22px;min-height:22px"> ${esc(s.name)} · ${esc(s.direction)}</label>`).join('')}
+    <label>Passes on the route</label>${(segs||[]).map(s => `<label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" value="${esc(s.id)}" data-dir="${esc(s.direction)}" style="width:22px;min-height:22px"> ${esc(s.name)} · ${esc(s.direction)}</label>`).join('')}
     <label for="x">Notes for the crew</label><textarea id="x"></textarea>
     <p class="err" id="pe"></p><button style="width:100%">Post the drive</button></form></div>`;
-  bindSignout();
+  bindSignout(); S.route = null;
+  const $ml = document.getElementById('ml'), $me = document.getElementById('me');
+  const readLink = async () => {
+    const raw = $ml.value.trim(); if (!raw) return; $me.textContent = 'Reading the route…'; document.getElementById('ms').innerHTML = '';
+    let full = raw;
+    try {
+      const h = new URL(raw).hostname;
+      if (!/(^|\.)google\.|goo\.gl$/i.test(h)) return $me.textContent = 'That isn’t a Google Maps link.';
+      if (/goo\.gl$/i.test(h)) {
+        const { data, error } = await sb.functions.invoke('resolve-maps-link', { body: { url: raw } });
+        if (error || !data?.url) return $me.textContent = 'Couldn’t open that link. Check it, or fill the drive in by hand.';
+        full = data.url;
+      }
+    } catch (e) { return $me.textContent = 'That isn’t a link.'; }
+    const stops = parseMapsUrl(full);
+    if (!stops.length) return $me.textContent = 'Couldn’t find stops in that link. Make sure it’s a route (Directions), then share again.';
+    S.route = { url: raw, stops };
+    const first = stops[0], last = stops[stops.length - 1], found = passesOn(stops);
+    if (!t.value.trim()) t.value = stops.length > 1 ? `Run to ${shortName(last.name)}` : shortName(first.name);
+    if (!m.value.trim()) m.value = first.name;
+    if (!x.value.trim()) x.value = 'Route: ' + stops.map(st => shortName(st.name)).join(' → ');
+    document.querySelectorAll('#pf input[type=checkbox]').forEach(c => { if (found.has(c.dataset.dir)) c.checked = true; });
+    $me.textContent = '';
+    document.getElementById('ms').innerHTML = `<p style="margin:10px 0 4px;font-weight:600">${stops.length} stop${stops.length>1?'s':''} found</p><ol class="mute" style="margin:0;padding-left:20px">${stops.map(st => `<li>${esc(st.name)}</li>`).join('')}</ol>
+      ${found.size ? `<p style="margin-top:8px">Passes ticked: ${esc([...found].join(', '))}</p>` : '<p class="mute" style="margin-top:8px">No club passes spotted. Tick any below by hand.</p>'}
+      <p class="mute">Now pick the date and time, check the rest, and post.</p>`;
+    d.focus();
+  };
+  $ml.addEventListener('change', readLink); $ml.addEventListener('paste', () => setTimeout(readLink, 0));
   document.getElementById('pf').onsubmit = async e => {
     e.preventDefault();
     const { data, error } = await sb.from('group_drives').insert({ title: t.value.trim(), starts_at: new Date(d.value).toISOString(),
-      meet_point: m.value.trim() || null, description: x.value.trim() || null, organiser_id: S.user.id }).select().single();
+      meet_point: m.value.trim() || null, description: x.value.trim() || null, organiser_id: S.user.id,
+      route_url: S.route?.url || null, route_stops: S.route?.stops || null }).select().single();
     if (error) return pe.textContent = error.message;
     const ids = [...document.querySelectorAll('#pf input[type=checkbox]:checked')].map((c, i) => ({ group_drive_id: data.id, segment_id: c.value, position: i + 1 }));
     if (ids.length) await sb.from('group_drive_segments').insert(ids);
@@ -527,8 +619,14 @@ async function crewView(){
   const pend = (data||[]).filter(p => p.role==='pending'), mem = (data||[]).filter(p => p.role!=='pending');
   document.getElementById('cl').innerHTML = `<h2 style="font-size:20px">Waiting for approval</h2>${pend.map(p => `<div class="card row"><div><b>${esc(p.display_name || 'No name')}</b><div class="mute">Joined ${fmtDate(p.created_at)}</div></div>
     <button class="sm sp" data-ok="${esc(p.id)}">Approve</button></div>`).join('') || '<p class="mute">Nobody waiting.</p>'}
-    <h2 style="font-size:20px">Members (${mem.length})</h2><div class="card">${mem.map(p => `<div class="row" style="padding:6px 0"><span>${esc(p.display_name)}</span>${p.role==='admin'?'<span class="pill red sp">Admin</span>':''}</div>`).join('')}</div>`;
+    <h2 style="font-size:20px">Members (${mem.length})</h2><div class="card">${mem.map(p => `<div class="row" style="padding:6px 0"><span>${esc(p.display_name)}</span>${p.role==='admin'?'<span class="pill red">Admin</span>':''}
+      ${p.id === S.user.id ? '' : `<button class="sm ghost sp" data-role="${esc(p.id)}" data-to="${p.role==='admin'?'member':'admin'}">${p.role==='admin'?'Remove admin':'Make admin'}</button>`}</div>`).join('')}
+      <p class="mute" style="margin-top:8px">Admins can plan drives, approve members, announce awards and see everyone’s times.</p></div>`;
   document.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { b.disabled = true; await sb.from('profiles').update({ role: 'member' }).eq('id', b.dataset.ok); crewView(); });
+  document.querySelectorAll('[data-role]').forEach(b => b.onclick = async () => {
+    if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to confirm'; return; }
+    b.disabled = true; await sb.from('profiles').update({ role: b.dataset.to }).eq('id', b.dataset.role); crewView();
+  });
 }
 
 /* ---------- routing ---------- */
