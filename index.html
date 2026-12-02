@@ -123,6 +123,10 @@ async function loadClub(){
   if (!data) ({ data } = await sb.from('clubs').select('*').eq('slug', 'motley-crew').maybeSingle());
   if (!data) return false;
   S.club = data; try { localStorage.setItem('mc_club', data.slug); } catch (e) {}
+  S.clubFromLink = !!q && q === data.slug;
+  if (!q || q !== data.slug) {   /* keep the club in the address, so a saved home-screen icon opens the same club */
+    const u = new URL(location.href); u.searchParams.set('club', data.slug); history.replaceState(null, '', u.pathname + u.search + u.hash);
+  }
   const r = document.documentElement.style;
   r.setProperty('--red', data.accent); r.setProperty('--red2', lighten(data.accent, 0.18)); r.setProperty('--hfont', data.heading_font);
   if (data.heading_font === 'Michroma') r.setProperty('--hsize', '0.82');
@@ -901,6 +905,11 @@ async function boot(){
   S.me = me;
   const { data: mem } = await sb.from('club_members').select('club_id,role, clubs(*)').eq('user_id', S.user.id);
   const here = (mem || []).find(m => m.club_id === S.club.id);
+  /* opened without a club link (old icon, plain address): go to the club this person belongs to */
+  if (!here && !me?.is_owner && !S.clubFromLink && mem?.length) {
+    const pick = mem.find(m => m.role === 'member' || m.role === 'admin') || mem[0];
+    if (pick?.clubs?.slug && pick.clubs.slug !== S.club.slug) { location.replace(clubLink(pick.clubs.slug) + (DEMO ? '&demo' : '') + location.hash); return; }
+  }
   S.role = here ? here.role : (me?.is_owner ? 'admin' : 'none');
   if (me?.is_owner) { const { data: cl } = await sb.from('clubs').select('*').order('created_at'); S.clubs = cl || []; }
   else S.clubs = (mem || []).filter(m => m.role === 'member' || m.role === 'admin').map(m => m.clubs).filter(Boolean);
