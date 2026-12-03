@@ -148,12 +148,70 @@ window.MCDemo = (() => {
         starts_at: '2027-10-30T12:00:00Z', description: 'iLamuna Endurance Series, 24-hour race. 2027 date not announced yet; the 2026 race was 30 October to 1 November.',
         group_drive_rsvps: [rs('You (demo)', 'going'), rs('Byron', 'going'), rs('Ian', 'going'), rs('Pieter', 'going')],
         stints: [['Byron', 120], ['Ian', 120], ['You (demo)', 120], ['Pieter', 120], ['Byron', 120], ['Ian', 120], ['You (demo)', 120], ['Pieter', 120], ['Byron', 120], ['Ian', 120], ['You (demo)', 120], ['Pieter', 120]].map(([name, min]) => ({ name, min })) },
-      { ...base, id: 'r-prac', title: 'Practice at Red Star Raceway', event_type: 'practice', track_id: 'tk-red', meet_point: 'Red Star Raceway', starts_at: days(9),
-        description: 'Open track day. Shake-down for the new brake pads.', group_drive_rsvps: [rs('Byron', 'going'), rs('Ian', 'maybe')] });
-  }
+      { ...base, id: 'r-prac', title: 'Practice at Red Star Raceway', event_type: 'practice', track_id: 'tk-red', meet_point: 'Red Star Raceway', starts_at: at(9, 8),
+        description: 'Open track day. Shake-down for the new brake pads.', group_drive_rsvps: [rs('Byron', 'going'), rs('Ian', 'maybe')] },
+      { ...base, id: 'r-9k', title: '9 Hours of iLamuna, Killarney', event_type: 'race', race_hours: 9, date_tbc: true, track_id: 'tk-kil', meet_point: 'Killarney International Raceway',
+        starts_at: '2027-05-15T08:00:00Z', description: 'iLamuna Endurance Series, 9-hour race in Cape Town. 2027 date not announced yet. Trailer the Lemon down the week before.',
+        group_drive_rsvps: [rs('You (demo)', 'going'), rs('Byron', 'going'), rs('Ian', 'maybe')], stints: [] });
 
-  /* a rough sample route: Gordon's Bay along Clarence Drive to Kleinmond */
-  const TRACK = [[-34.158,18.866],[-34.168,18.861],[-34.181,18.852],[-34.195,18.842],[-34.208,18.836],[-34.222,18.829],[-34.238,18.823],[-34.252,18.822],[-34.266,18.818],[-34.281,18.815],[-34.298,18.817],[-34.312,18.826],[-34.328,18.835],[-34.343,18.852],[-34.352,18.880],[-34.358,18.910],[-34.356,18.945],[-34.350,18.980],[-34.342,19.010],[-34.338,19.030]];
+    /* the crew and their own cars (the Lemon is the team's) */
+    data.crewCars = [
+      { id: 'cc1', make: 'Nissan', model: 'GT-R', variant: 'R35', model_year: 2017, nickname: null, photo_path: null, owner: { display_name: 'Ian' } },
+      { id: 'cc2', make: 'Volkswagen', model: 'Golf GTI', variant: 'Mk7', model_year: 2018, nickname: null, photo_path: null, owner: { display_name: 'Byron' } },
+      { id: 'cc3', make: 'BMW', model: 'M3', variant: 'E92', model_year: 2010, nickname: null, photo_path: null, owner: { display_name: 'Pieter' } },
+      { id: 'cc4', make: 'Toyota', model: 'GR Yaris', variant: 'Circuit Pack', model_year: 2022, nickname: null, photo_path: null, owner: { display_name: 'Thabo' } },
+      { id: 'cc5', make: 'Ford', model: 'Ranger Raptor', variant: '2nd gen', model_year: 2023, nickname: 'The tow car', photo_path: null, owner: { display_name: 'Kyle' } }
+    ];
+    const rv = (n, make, model, nick) => ({ member_id: n === 'You (demo)' ? ME : 'w-' + n, status: 'going', car_id: n === 'You (demo)' ? 'car-1' : null, profiles: { display_name: n }, cars: { make, model, nickname: nick || null } });
+    data.drives = data.drives.filter(d => !['d-next', 'd-last', 'd-trail'].includes(d.id)).concat([
+      { id: 'd-next', title: 'Cradle of Humankind breakfast run', starts_at: at(10, 7), live_started_at: new Date(Date.now() - 40 * 6e4).toISOString(), meet_lat: -26.0185, meet_lng: 28.006, meet_point: 'Fourways (Engen on William Nicol)',
+        description: 'Out on the R563 through the Cradle to breakfast at Maropeng. Easy pace, back by 11.', route_url: 'https://www.google.com/maps/dir/Fourways/Sterkfontein+Caves/Maropeng', organiser: { display_name: 'Byron' },
+        group_drive_rsvps: [rv('Ian', 'Nissan', 'GT-R'), rv('Byron', 'Volkswagen', 'Golf GTI'), rv('Thabo', 'Toyota', 'GR Yaris'), rv('You (demo)', 'Porsche', '911 Carrera S')], group_drive_segments: [], group_drive_awards: [], route_type: 'road' },
+      { id: 'd-last', title: 'Black Horse via Hekpoort Pass', starts_at: at(-3, 8), meet_point: 'Fourways (Engen on William Nicol)', description: 'Route: Fourways → Cradle → Hekpoort Pass → Magaliesburg → lunch at Black Horse',
+        route_url: 'https://www.google.com/maps/dir/Fourways/Maropeng/Hekpoort/Black+Horse+Magaliesburg', organiser: { display_name: 'Johan Greeff' }, route_type: 'road',
+        group_drive_rsvps: [rv('You (demo)', 'Porsche', '911 Carrera S'), rv('Ian', 'Nissan', 'GT-R'), rv('Pieter', 'BMW', 'M3'), rv('Byron', 'Volkswagen', 'Golf GTI'), rv('Kyle', 'Ford', 'Ranger Raptor', 'The tow car')],
+        group_drive_segments: [{ position: 1, segments: { name: 'Hekpoort Pass', direction: 'Krugersdorp → Hekpoort' } }],
+        group_drive_awards: [
+          { award: 'smoothest', winner_name: 'Pieter', car: 'BMW M3', note: 'Smooth as a 24-hour stint' },
+          { award: 'most_consistent', winner_name: 'You (demo)', car: '911 Carrera S', note: null },
+          { award: 'hardest_braking', winner_name: 'Ian', car: 'Nissan GT-R', note: 'The hairpin below the summit' },
+          { award: 'slowest', winner_name: 'Kyle', car: 'Ranger Raptor', note: 'Towing practice, apparently' }] }]);
+
+    /* the passes up north */
+    data.segments = [
+      { id: 'sh1', name: 'Hekpoort Pass', direction: 'Krugersdorp → Hekpoort', region: 'Magaliesberg (R563)', start_a_lat: 1, finish_a_lat: 1 },
+      { id: 'sh2', name: 'Hekpoort Pass', direction: 'Hekpoort → Krugersdorp', region: 'Magaliesberg (R563)', start_a_lat: 1, finish_a_lat: 1 }];
+    data.bests = [{ segment_id: 'sh1', elapsed_ms: 412300, attempts: 2, car_model: '911 Carrera S', car_nickname: null }];
+    data.runs = { sh1: [{ elapsed_ms: 412300, recorded_at: days(-3), car_id: 'car-1' }, { elapsed_ms: 438900, recorded_at: days(-24), car_id: 'car-1' }] };
+    data.board = { sh1: [['Ian', 'Nissan GT-R'], ['You (demo)', '911 Carrera S', true], ['Pieter', 'BMW M3'], ['Byron', 'Golf GTI']], sh2: [['Thabo', 'GR Yaris'], ['Ian', 'Nissan GT-R']] };
+
+    /* the team's laps in the Lemon at Red Star, and the team leaderboard there */
+    data.laps = [131420, 128870, 127640, 128110, 129930].map((ms, i) => ({ track_id: 'tk-red', lap_ms: ms, recorded_at: new Date(Date.parse(days(-12)) + i * 140000).toISOString(), car_id: 'car-wlf', drive_id: null }));
+    data.boardTrack = 'tk-red'; data.trackBoard = [['Ian', 'The Lemon'], ['You (demo)', 'The Lemon', true], ['Byron', 'The Lemon'], ['Pieter', 'The Lemon']]; data.trackTimes = [126950, 127640, 128420, 130110];
+
+    /* drives on the phone, round Joburg */
+    data.myDrives = [
+      { ...data.myDrives[0], notes: 'Hekpoort with the crew. Clear road over the top.', group_drive_id: 'd-last' },
+      { ...data.myDrives[1], notes: 'Early run out to the Cradle on my own.' },
+      { ...data.myDrives[2], notes: null }];
+    data.liveCrew = [['Ian', 'GT-R', 0, 0], ['Byron', 'Golf GTI', 1, 0], ['Thabo', 'GR Yaris', 2, 0], ['You (demo)', '911 Carrera S', 3, 0, true], ['Pieter', 'M3', 7, 190]];
+    data.suggestion = { name: 'Olifantsnek Pass', region: 'Hartbeespoort (R24)', from_place: 'Hartbeespoort', to_place: 'Rustenburg', length_m: 1800, notes: 'Short, but a good climb past the dam wall.' };
+
+    /* the Joburg drives in the library first */
+    data.routes = [
+      { id: 'rg1', club_id: null, name: 'Cradle of Humankind breakfast run', region: 'Gauteng · Cradle of Humankind', area: 'Gauteng', time_text: 'Morning', summary: 'Out of Fourways on the R563 through the Cradle, past Sterkfontein Caves to breakfast at Maropeng.',
+        stops: [{ name: 'Fourways', note: 'Meet', lat: -26.0185, lng: 28.006 }, { name: 'Lanseria', lat: -25.938, lng: 27.926 }, { name: 'Sterkfontein Caves', lat: -26.016, lng: 27.734 }, { name: 'Maropeng', note: 'Breakfast', lat: -25.968, lng: 27.663 }],
+        route_url: 'https://www.google.com/maps/dir/Fourways/Sterkfontein+Caves/Maropeng', tips: 'Go early on a Sunday: the R563 fills with cyclists by mid-morning.', segment_ids: [] },
+      { id: 'rg2', club_id: null, name: 'Black Horse, Magaliesburg, over Hekpoort Pass', region: 'Gauteng · Magaliesberg', area: 'Gauteng', time_text: 'Half a day', summary: 'Through the Cradle and over Hekpoort Pass, then the R560 to lunch at Black Horse in Magaliesburg.',
+        stops: [{ name: 'Fourways', note: 'Meet', lat: -26.0185, lng: 28.006 }, { name: 'Maropeng', lat: -25.968, lng: 27.663 }, { name: 'Hekpoort Pass', note: 'Timed, Krugersdorp → Hekpoort', lat: -25.947, lng: 27.668, via: [-25.8876, 27.611] }, { name: 'Black Horse, Magaliesburg', note: 'Lunch', lat: -25.9533, lng: 27.5372 }],
+        route_url: 'https://www.google.com/maps/dir/Fourways/Maropeng/Hekpoort/Black+Horse+Magaliesburg', tips: 'Black Horse is open Friday to Sunday.', segment_ids: ['sh1'] }]
+      .concat(data.routes.filter(r => r.id !== 'r5'));
+    data.drives.sort((x, y) => x.starts_at.localeCompare(y.starts_at));
+  }
+  if (CLUB.slug !== 'sa-cayenne') data.routes = data.routes.filter(r => r.id !== 'r5');
+
+  /* a rough sample route: Gordon's Bay along Clarence Drive to Kleinmond (Team WLF: Fourways out through the Cradle) */
+  const TRACK = CLUB.slug === 'team-wlf' ? [[-26.0185,28.006],[-26.008,27.985],[-25.996,27.968],[-25.984,27.952],[-25.97,27.94],[-25.955,27.931],[-25.94,27.92],[-25.948,27.9],[-25.958,27.878],[-25.97,27.855],[-25.982,27.83],[-25.994,27.806],[-26.004,27.782],[-26.012,27.758],[-26.016,27.734],[-26.008,27.715],[-25.996,27.698],[-25.985,27.683],[-25.975,27.672],[-25.968,27.663]] : [[-34.158,18.866],[-34.168,18.861],[-34.181,18.852],[-34.195,18.842],[-34.208,18.836],[-34.222,18.829],[-34.238,18.823],[-34.252,18.822],[-34.266,18.818],[-34.281,18.815],[-34.298,18.817],[-34.312,18.826],[-34.328,18.835],[-34.343,18.852],[-34.352,18.880],[-34.358,18.910],[-34.356,18.945],[-34.350,18.980],[-34.342,19.010],[-34.338,19.030]];
   let toastT;
   function toast(msg) {
     let t = document.getElementById('demo-toast');
@@ -193,7 +251,7 @@ window.MCDemo = (() => {
       case 'segments': return { data: data.segments, error: null };
       case 'pass_suggestions': { const tr = TRACK.slice(10, 70), sa = tr[0], fi = tr[tr.length - 1];
         return { data: [{ id: 'ps1', club_id: CLUB.id, member_id: ME, segment_id: null, name: 'Franschhoek Pass', region: 'Franschhoek (R45)', from_place: 'Franschhoek', to_place: 'Villiersdorp',
-          both_ways: true, length_m: 16800, status: 'pending', created_at: new Date(Date.now() - 2*864e5).toISOString(), notes: 'Lovely on a weekday morning, busy on Sundays.',
+          both_ways: true, length_m: 16800, status: 'pending', created_at: new Date(Date.now() - 2*864e5).toISOString(), notes: 'Lovely on a weekday morning, busy on Sundays.', ...(data.suggestion || {}),
           start_a_lat: sa[0] + 0.0003, start_a_lng: sa[1] - 0.0003, start_b_lat: sa[0] - 0.0003, start_b_lng: sa[1] + 0.0003,
           finish_a_lat: fi[0] + 0.0003, finish_a_lng: fi[1] - 0.0003, finish_b_lat: fi[0] - 0.0003, finish_b_lng: fi[1] + 0.0003,
           track: tr, profiles: { display_name: 'Low' }, segments: null }], error: null }; }
@@ -227,12 +285,12 @@ window.MCDemo = (() => {
       rpc(name, args) {
         if (name === 'live_positions') {   /* the crew moving along a sample route */
           const k = Date.now() / 6000, pt = i => { const x = (k + i * 1.3) % (TRACK.length - 1), j = Math.floor(x), f = x - j; return [TRACK[j][0] + (TRACK[j + 1][0] - TRACK[j][0]) * f, TRACK[j][1] + (TRACK[j + 1][1] - TRACK[j][1]) * f]; };
-          const crew = [['Pieter', '911 GT3', 0, 0], ['Marco', 'M4', 1, 0], ['Low', 'Cayenne', 2, 0], ['You (demo)', '911 Carrera S', 3, 0, true], ['Sam', 'GR Supra', 7, 190]];
+          const crew = data.liveCrew || [['Pieter', '911 GT3', 0, 0], ['Marco', 'M4', 1, 0], ['Low', 'Cayenne', 2, 0], ['You (demo)', '911 Carrera S', 3, 0, true], ['Sam', 'GR Supra', 7, 190]];
           const now = new Date();
           return Promise.resolve({ data: { live: true, now: now.toISOString(), riders: crew.map(([n, car, i, lag, me]) => { const [lat, lng] = pt(i); return { user_id: 'lv' + i, name: n, car, lat, lng, at: new Date(now - lag * 1000 - 2000).toISOString(), is_me: !!me, speed_kmh: null }; }) }, error: null });
         }
         if (name.startsWith('live_')) return Promise.resolve({ data: true, error: null });
-        if (name === 'club_track_leaderboard') return Promise.resolve({ data: args.p_track === 'tk-kil' ? data.trackBoard.map(([n, car, me], i) => ({ pos: i + 1, member_id: me ? ME : 'x' + i, display_name: n, car, is_me: !!me, lap_ms: [89870, 92650, 93410, 97220][i] })) : [], error: null });
+        if (name === 'club_track_leaderboard') return Promise.resolve({ data: args.p_track === (data.boardTrack || 'tk-kil') ? data.trackBoard.map(([n, car, me], i) => ({ pos: i + 1, member_id: me ? ME : 'x' + i, display_name: n, car, is_me: !!me, lap_ms: (data.trackTimes || [89870, 92650, 93410, 97220])[i] })) : [], error: null });
         const rows = (data.board[args.p_segment] || []).map(([n, car, me], i) => ({ pos: i + 1, member_id: me ? ME : 'x' + i, display_name: n, car, is_me: !!me, elapsed_ms: me ? (data.bests.find(b => b.segment_id === args.p_segment)?.elapsed_ms ?? null) : null }));
         return Promise.resolve({ data: rows, error: null });
       },
@@ -262,6 +320,14 @@ window.MCDemo = (() => {
   ];
   function tour(club) {
     if (club) STEPS[0].title = 'Welcome to the ' + club.short_name + ' app';
+    if (club?.slug === 'team-wlf') {   /* a race team: the race weekends and the team car come first */
+      STEPS[1] = { hash: 'garage', title: '1. Your car and the team car', find: 'Team cars', text: 'Your own cars at the top, then the team car everyone shares: the Lemon. Anyone in the team can enter it in a race or practice day. The crew’s own cars are below.' };
+      STEPS.splice(2, 0, { hash: 'tracks', title: '2. Race weekends and practice', text: 'The next iLamuna races with the stint plan (who drives when, and who’s in the car now), and practice days anyone can put on. Tap a circuit for the team’s lap leaderboard.' });
+      STEPS[3] = { ...STEPS[3], title: '3. Club drives', text: 'Between races: breakfast runs and drives out to the Magaliesberg. Say if you’re in, open the route in Google Maps, and follow the crew on the live map on the day.' };
+      STEPS[4] = { ...STEPS[4], title: '4. Record any drive', text: 'Phone in a mount, tap Start recording. Your G-meter runs on top and the drive lands in My drives with its route. For the road, not the race car.' };
+      STEPS[5] = { ...STEPS[5], title: '5. Good drives and passes', text: 'The Cradle, Black Horse over Hekpoort Pass and more, with a Gauteng / Western Cape switch. Tap Passes for Hekpoort times: the crew sees positions only.' };
+      STEPS[6] = { ...STEPS[6], title: '6. The awards', text: 'After each drive the awards go out: smoothest, most consistent, hardest braking and Tail-end Charlie. Scroll down to see the Hekpoort run’s.' };
+    }
     let i = 0;
     const css = document.createElement('style');
     css.textContent = `body{padding-bottom:calc(250px + env(safe-area-inset-bottom))!important}
@@ -289,7 +355,8 @@ window.MCDemo = (() => {
       if (b) b.onclick = () => { i--; go(); };
       if (x) x.onclick = () => { box.remove(); document.body.style.setProperty('padding-bottom', '', 'important'); css.textContent = css.textContent.replace(/body\{[^}]*\}/, ''); };
     };
-    const go = () => { const h = STEPS[i].hash; if (h && location.hash.slice(1) !== h) location.hash = h; show();
+    const go = () => { const h = STEPS[i].hash, f = STEPS[i].find; if (h && location.hash.slice(1) !== h) location.hash = h; show();
+      if (f) setTimeout(() => { const el = [...document.querySelectorAll('h2,h3')].find(x => x.textContent.trim() === f); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 110, behavior: 'smooth' }); }, 500);
       if (h === 'drive-d-last') setTimeout(() => document.getElementById('drive-d-last')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 400); };
     go();
   }
