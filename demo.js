@@ -26,7 +26,10 @@ window.MCDemo = (() => {
       { id: 'cc5', make: 'Audi', model: 'R8', variant: 'Gen 2', model_year: 2019, nickname: null, photo_path: null, owner: { display_name: 'Anton' } },
       { id: 'cc6', make: 'Porsche', model: 'Cayenne', variant: '958.1 S Diesel', model_year: 2014, nickname: null, photo_path: null, owner: { display_name: 'Low' } }
     ],
-    tracks: [{ id: 'tk-kil', name: 'Killarney International Raceway', region: 'Cape Town, Western Cape', length_m: 3267, direction: 'clockwise', lat: -33.82333, lng: 18.52778, radius_m: 1200, min_lap_ms: 50000, sf_a_lat: null },
+    tracks: [{ id: 'tk-kil', name: 'Killarney International Raceway', region: 'Cape Town, Western Cape', length_m: 3267, direction: 'clockwise', lat: -33.82333, lng: 18.52778, radius_m: 1200, min_lap_ms: 50000, sf_a_lat: null, refs: [{ label: 'Outright record', ms: 68100, car: 'Lotus 72 (Formula One)', who: 'Ian Scheckter, 1974', src: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Killarney_Motor_Racing_Complex' },
+        { label: 'SupaCup race record', ms: 78326, car: 'VW Polo VI race car', who: 'Bradley Liebenberg, 2023', src: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Killarney_Motor_Racing_Complex' },
+        { label: 'Road car test', ms: 77900, car: 'McLaren 650S', who: '', src: 'FastestLaps', url: 'https://fastestlaps.com/tracks/killarney' },
+        { label: 'Road car test', ms: 82660, car: 'Audi R8 4.2 FSI (1st gen)', who: '', src: 'FastestLaps', url: 'https://fastestlaps.com/tracks/killarney' }] },
       { id: 'tk-kya', name: 'Kyalami Grand Prix Circuit', region: 'Midrand, Gauteng', length_m: 4522, direction: 'anticlockwise', lat: -25.99806, lng: 28.06889, radius_m: 1400, min_lap_ms: 75000, sf_a_lat: null },
       { id: 'tk-red', name: 'Red Star Raceway', region: 'Delmas, Mpumalanga', length_m: 4000, direction: 'clockwise', lat: -26.0757, lng: 28.7559, radius_m: 1500, min_lap_ms: 75000, sf_a_lat: null },
       { id: 'tk-zwa', name: 'Zwartkops Raceway', region: 'Centurion, Gauteng', length_m: 2400, direction: 'clockwise', lat: -25.810111, lng: 28.109694, radius_m: 1000, min_lap_ms: 45000, sf_a_lat: null }],

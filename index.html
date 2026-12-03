@@ -412,6 +412,9 @@ async function trackView(id){
     ${lb?.length ? `<div class="card"><table><thead><tr><th></th><th>Driver</th><th>Car</th><th class="n">Best lap</th></tr></thead><tbody>
       ${lb.map(r => `<tr class="${r.is_me ? 'me' : ''}"><td class="pos">${r.pos}</td><td>${esc(r.display_name)}${r.is_me ? ' <span class="pill red">You</span>' : ''}</td><td class="mute">${esc(r.car || '')}</td><td class="n">${fmtMs(r.lap_ms)}</td></tr>`).join('')}
       </tbody></table><p class="mute" style="margin-top:10px">Each driver’s best lap here, timed from their own recorded drives.</p></div>` : '<p class="empty">Nobody in the crew has a lap here yet.</p>'}
+    ${t.refs?.length ? `<h3 class="rye" style="font-size:20px;margin:20px 0 6px;color:var(--red2)">Reference laps</h3><div class="card">
+      ${t.refs.map(r => `<div class="row" style="border-bottom:1px solid #222;padding:6px 0"><div><div style="font-weight:600">${esc(r.car)}</div><div class="mute" style="font-size:13px">${esc(r.label)}${r.who ? ' · ' + esc(r.who) : ''} · <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.src)}</a></div></div><div class="sp mid">${fmtMs(r.ms)}</div></div>`).join('')}
+      <p class="mute" style="margin:10px 0 0;font-size:13px">For reference only: records are set by race drivers, road car tests by professional drivers. There are no Group N (standard production car) records for today's layouts.</p></div>` : ''}
     <h3 class="rye" style="font-size:20px;margin:20px 0 6px;color:var(--red2)">Your laps</h3>
     ${sess.length ? sess.map((ls, i) => { const b = Math.min(...ls.map(l => l.lap_ms));
       return `<div class="card"><div class="row"><div><b>${fmtDate(ls[0].recorded_at)}</b><div class="mute">${esc(carById[ls[0].car_id] || '')} · ${ls.length} lap${ls.length > 1 ? 's' : ''}</div></div><div class="sp mid">${fmtMs(b)}</div>
