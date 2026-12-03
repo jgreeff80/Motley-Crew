@@ -1717,7 +1717,12 @@ async function garageView(){
       <div style="font-weight:800;line-height:1.25">${esc(carName(c))}${c.team_club_id === S.club.id ? ' <span class="pill">Team car</span>' : ''}</div>
       <div class="mute" style="font-size:13px">${esc([c.nickname ? `${c.make} ${c.model}` : null, c.variant, c.model_year].filter(Boolean).join(' · '))}</div>
       <div style="font-size:14px;margin-top:4px">${esc(c.owner?.display_name || '')}</div>${crewChips(c)}</div>`).join('')}</div>`
-      : '<p class="mute">As the crew joins, their cars show up here.</p>'}</div>`;
+      : '<p class="mute">As the crew joins, their cars show up here.</p>'}
+    ${(() => { if (!S.me?.is_owner) return '';   /* the platform owner sees which cars still need factory figures in specs.js */
+      const miss = [...mineC, ...teamC, ...crew].filter(c => !specFor(c)?.factory);
+      return miss.length ? `<div class="card" style="border-left:3px solid var(--red2)"><b>No factory figures yet</b> <span class="mute" style="font-size:13px">(only you see this)</span>
+        <div class="mute" style="font-size:14px;margin-top:4px">${miss.map(c => esc(`${c.make} ${c.model}${c.variant ? ' ' + c.variant : ''}${c.model_year ? ' ' + c.model_year : ''}`) + (c.owner?.display_name ? ` (${esc(c.owner.display_name)})` : '')).join('<br>')}</div>
+        <div class="mute" style="font-size:13px;margin-top:6px">Ask Claude to add them to the figures list.</div></div>` : ''; })()}</div>`;
   bindSignout();
   const addc = document.getElementById('addc'); if (addc) addc.onclick = () => { document.getElementById('cf').classList.remove('hidden'); addc.classList.add('hidden'); document.getElementById('mks').focus(); };
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {

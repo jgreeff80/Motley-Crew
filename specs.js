@@ -4,6 +4,15 @@
    z100 = 0-100 km/h s, z200 = 0-200 km/h s, i80 = 80-120 km/h s (in gear). Leave a figure out when no trustworthy source gives it.
    An owner can record power, torque, weight and top speed for a modified car (cars.spec); times always compare with the factory figures. */
 const SPECS = [
+  { m: /volvo.*xc60.*d5.*polestar.*(2021|2022|2023|2024)/, name: 'XC60 D5 AWD Polestar (2nd gen)',
+    ps: 240, nm: 500, top: 180, z100: 7.1, note: 'with Polestar optimisation (standard D5: 173 kW, 480 Nm); Volvos from 2021 are limited to 180 km/h',
+    src: 'Volvo Cars UK press release; encycarpedia', url: 'https://www.volvocars.com/uk/media/press-releases/42D0DC75840EE653/' },
+  { m: /volvo.*xc60.*d5.*polestar/, name: 'XC60 D5 AWD Polestar (2nd gen)',
+    ps: 240, nm: 500, top: 220, z100: 7.1, note: 'with Polestar optimisation (standard D5: 173 kW, 480 Nm)',
+    src: 'Volvo Cars UK press release; encycarpedia', url: 'https://www.volvocars.com/uk/media/press-releases/42D0DC75840EE653/' },
+  { m: /volvo.*xc60.*d5.*(2017|2018|2019|2020|2021|2022|2023|2024)/, name: 'XC60 D5 AWD (2nd gen)',
+    ps: 235, nm: 480, top: 220, z100: 7.2, note: 'Volvos from 2021 are limited to 180 km/h',
+    src: 'cars-data.com', url: 'https://cars-data.com/en/volvo/xc60/spa/d5-awd-r-design-91412--91412' },
   { m: /porsche.*cayenne.*s diesel/, name: 'Cayenne S Diesel (958)',
     ps: 382, nm: 850, kg: 2170, top: 252, z100: 5.7,
     src: 'Porsche via cars-data.com, ADAC', url: 'https://cars-data.com/en/porsche/cayenne/958/diesel-s--70315/specs' },
