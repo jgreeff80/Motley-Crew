@@ -34,6 +34,15 @@ const SPECS = [
   { m: /abarth.*595.*turismo/, name: '595 Turismo (2016)',
     ps: 165, nm: 230, kg: 1110, top: 218, z100: 7.3, note: '7.4 s with the automatic',
     src: 'Abarth technical sheet (Stellantis)', url: 'https://www.media.stellantis.com/uploads/em/2016/ABARTH/Schde_tecniche/160607_Abarth_595_Technical-Specs_ENG.pdf' },
+  { m: /nissan gt-r(?! nismo).*(\(2017\+\)|\b20(1[7-9]|2\d)\b)/, name: 'GT-R (R35, 2017 on)',
+    ps: 570, nm: 637, kg: 1752, top: 315, z100: 2.8,
+    src: 'Nissan data via auto-data.net, zeperfs', url: 'https://www.auto-data.net/en/nissan-gt-r-r35-facelift-2016-3.8-v6-570hp-awd-dct-25701' },
+  { m: /nissan gt-r(?! nismo).*(\(2011-2016\)|\b201[1-6]\b)/, name: 'GT-R (R35, 2011 to 2016)',
+    ps: 530, nm: 612, top: 315, note: 'later cars of this generation have 550 PS',
+    src: 'Nissan data via FastestLaps, autoevolution', url: 'https://fastestlaps.com/models/nissan-gt-r-r35-530-ps' },
+  { m: /nissan gt-r(?! nismo).*(\(2008-2010\)|\b200[7-9]\b|\b2010\b)/, name: 'GT-R (R35, 2008 to 2010)',
+    ps: 485, nm: 588, kg: 1740, top: 310, z100: 3.5,
+    src: 'Nissan data via auto-data.net, zeperfs', url: 'https://www.auto-data.net/en/nissan-gt-r-r35-3.8-v6-485hp-awd-dct-841' },
 ];
 /* shown in kW: worked out from the published PS (1 PS = 0.7355 kW); matches each maker's quoted kW */
 SPECS.forEach(s => { if (s.ps) s.kw = Math.round(s.ps * 0.73549875); });
