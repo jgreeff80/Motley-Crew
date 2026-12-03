@@ -26,6 +26,13 @@ window.MCDemo = (() => {
       { id: 'cc5', make: 'Audi', model: 'R8', variant: 'Gen 2', model_year: 2019, nickname: null, photo_path: null, owner: { display_name: 'Anton' } },
       { id: 'cc6', make: 'Porsche', model: 'Cayenne', variant: '958.1 S Diesel', model_year: 2014, nickname: null, photo_path: null, owner: { display_name: 'Low' } }
     ],
+    tracks: [{ id: 'tk-kil', name: 'Killarney International Raceway', region: 'Cape Town, Western Cape', length_m: 3267, direction: 'clockwise', lat: -33.82333, lng: 18.52778, radius_m: 1200, min_lap_ms: 50000, sf_a_lat: null },
+      { id: 'tk-kya', name: 'Kyalami Grand Prix Circuit', region: 'Midrand, Gauteng', length_m: 4522, direction: 'anticlockwise', lat: -25.99806, lng: 28.06889, radius_m: 1400, min_lap_ms: 75000, sf_a_lat: null },
+      { id: 'tk-red', name: 'Red Star Raceway', region: 'Delmas, Mpumalanga', length_m: 4000, direction: 'clockwise', lat: -26.0757, lng: 28.7559, radius_m: 1500, min_lap_ms: 75000, sf_a_lat: null },
+      { id: 'tk-zwa', name: 'Zwartkops Raceway', region: 'Centurion, Gauteng', length_m: 2400, direction: 'clockwise', lat: -25.810111, lng: 28.109694, radius_m: 1000, min_lap_ms: 45000, sf_a_lat: null }],
+    laps: [96410, 93870, 92650, 93120, 94880].map((ms, i) => ({ track_id: 'tk-kil', lap_ms: ms, recorded_at: new Date(Date.parse(days(-10)) + i * 100000).toISOString(), car_id: 'car-1', drive_id: null }))
+      .concat([95120, 94300, 94010].map((ms, i) => ({ track_id: 'tk-kil', lap_ms: ms, recorded_at: new Date(Date.parse(days(-40)) + i * 100000).toISOString(), car_id: 'car-1', drive_id: null }))),
+    trackBoard: [['Pieter', '911 GT3'], ['You (demo)', '911 Carrera S', true], ['Marco', 'BMW M4'], ['Ryan', 'Sally']],
     perfRuns: [{ kind: '0-100', ms: 4910, car_id: 'car-1', recorded_at: days(-3) }, { kind: '0-100', ms: 5240, car_id: 'car-1', recorded_at: days(-17) },
       { kind: '100-200', ms: 11820, car_id: 'car-1', recorded_at: days(-17) }, { kind: '80-120', ms: 3640, car_id: 'car-1', recorded_at: days(-3) },
       { kind: '0-100', ms: 9120, car_id: 'car-2', recorded_at: days(-9) }],
@@ -145,6 +152,8 @@ window.MCDemo = (() => {
       case 'club_members': return st.filters.user_id ? { data: [{ club_id: CLUB.id, role: 'member', clubs: CLUB }], error: null }
         : { data: data.crewCars.map((c, i) => ({ user_id: 'u' + i })), error: null };
       case 'cars': return { data: st.neq ? data.crewCars : data.cars, error: null };
+      case 'tracks': return st.filters.id ? { data: data.tracks.find(t => t.id === st.filters.id) || null, error: null } : { data: data.tracks, error: null };
+      case 'lap_times': return { data: data.laps.filter(l => !st.filters.track_id || l.track_id === st.filters.track_id), error: null };
       case 'performance_runs': return { data: data.perfRuns.filter(r => !st.filters.drive_id), error: null };
       case 'segments': return { data: data.segments, error: null };
       case 'pass_suggestions': { const tr = TRACK.slice(10, 70), sa = tr[0], fi = tr[tr.length - 1];
@@ -187,6 +196,7 @@ window.MCDemo = (() => {
           return Promise.resolve({ data: { live: true, now: now.toISOString(), riders: crew.map(([n, car, i, lag, me]) => { const [lat, lng] = pt(i); return { user_id: 'lv' + i, name: n, car, lat, lng, at: new Date(now - lag * 1000 - 2000).toISOString(), is_me: !!me, speed_kmh: null }; }) }, error: null });
         }
         if (name.startsWith('live_')) return Promise.resolve({ data: true, error: null });
+        if (name === 'club_track_leaderboard') return Promise.resolve({ data: args.p_track === 'tk-kil' ? data.trackBoard.map(([n, car, me], i) => ({ pos: i + 1, member_id: me ? ME : 'x' + i, display_name: n, car, is_me: !!me, lap_ms: me ? 92650 : null })) : [], error: null });
         const rows = (data.board[args.p_segment] || []).map(([n, car, me], i) => ({ pos: i + 1, member_id: me ? ME : 'x' + i, display_name: n, car, is_me: !!me, elapsed_ms: me ? (data.bests.find(b => b.segment_id === args.p_segment)?.elapsed_ms ?? null) : null }));
         return Promise.resolve({ data: rows, error: null });
       },

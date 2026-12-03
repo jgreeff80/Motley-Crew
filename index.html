@@ -259,6 +259,32 @@ function timePasses(pts, segs){            /* pts need t (ms), lat, lng; returns
   }
   return out;
 }
+/* laps at a circuit: every crossing of one line across the track, while the car stays at the circuit.
+   A lap time is the same wherever the line sits, so until the start/finish line is set the line goes
+   across the track where the car was quickest (the main straight). */
+function timeLaps(pts, tracks){
+  const out = [];
+  for (const t of tracks) {
+    if (t.lat == null) continue;
+    const c = { lat: t.lat, lng: t.lng }, inside = pts.map(p => haversine(p, c) <= (t.radius_m || 1200));
+    if (inside.filter(Boolean).length < 20) continue;
+    let line, auto = false;
+    if (t.sf_a_lat != null) line = [{ lat: t.sf_a_lat, lng: t.sf_a_lng }, { lat: t.sf_b_lat, lng: t.sf_b_lng }];
+    else { let bi = -1; pts.forEach((p, i) => { if (inside[i] && p.spd != null && (bi < 0 || p.spd > pts[bi].spd)) bi = i; });
+      if (bi < 0) continue; line = lineAcross(pts, bi, 20); auto = true; }
+    let last = null;
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i-1], q = pts[i];
+      if (!inside[i-1] || !inside[i] || p.t == null || q.t == null) { last = null; continue; }
+      const f = crossFrac(p, q, line[0], line[1]); if (f < 0) continue;
+      const tc = p.t + f*(q.t - p.t);
+      if (last != null) { const ms = Math.round(tc - last);
+        if (ms >= (t.min_lap_ms || 40000) && ms <= 600000) out.push({ track_id: t.id, lap_ms: ms, recorded_at: new Date(last).toISOString(), auto }); }
+      last = tc;
+    }
+  }
+  return out;
+}
 function lineAcross(pts, i, half = 40){   /* line square to the road at pts[i], road direction from ~30 m either side */
   let j = i, k = i;
   while (j > 0 && haversine(pts[j], pts[i]) < 30) j--;
@@ -286,12 +312,13 @@ const ICON = {
   drives:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   record:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" style="fill:currentColor"/></svg>',
   garage:'<svg viewBox="0 0 24 24"><path d="M3 15l2-6h14l2 6v4H3z"/><circle cx="7.5" cy="16.5" r="1.5"/><circle cx="16.5" cy="16.5" r="1.5"/></svg>',
+  tracks:'<svg viewBox="0 0 24 24"><path d="M5 21V3"/><path d="M5 4h14l-3 4 3 4H5"/></svg>',
   crew:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c1-4 4-6 7-6s6 2 7 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.5 0 4.5 2 5 5"/></svg>'
 };
-const LABEL = { passes:'Passes', drives:'Group drives', record:'My drives', garage:'Garage', crew:'Crew' };
+const LABEL = { passes:'Passes', tracks:'Tracks', drives:'Group drives', record:'My drives', garage:'Garage', crew:'Crew' };
 function tabs(){
-  const list = ['passes','drives','record','garage'].concat(isAdmin() ? ['crew'] : []);
-  let cur = location.hash.slice(1) || 'garage'; if (cur.startsWith('drive-')) cur = 'drives'; if (cur.startsWith('mydrive-')) cur = 'record'; if (cur.startsWith('live-')) cur = 'drives'; if (cur === 'suggest') cur = 'passes';
+  const list = ['passes'].concat(hasTracks() ? ['tracks'] : [], ['drives','record','garage'], isAdmin() ? ['crew'] : []);
+  let cur = location.hash.slice(1) || 'garage'; if (cur.startsWith('track-')) cur = 'tracks'; if (cur.startsWith('drive-')) cur = 'drives'; if (cur.startsWith('mydrive-')) cur = 'record'; if (cur.startsWith('live-')) cur = 'drives'; if (cur === 'suggest') cur = 'passes';
   $tabs.style.setProperty('--n', list.length);
   $tabs.innerHTML = list.map(k => `<a href="#${k}" class="${k===cur?'cur':''}" style="position:relative">${ICON[k]}${LABEL[k]}${k === 'crew' && S.waiting ? `<span class="badge" aria-label="${S.waiting} waiting">${S.waiting}</span>` : ''}</a>`).join('');
   $tabs.classList.remove('hidden');
@@ -349,6 +376,75 @@ function pendingView(){
 }
 
 /* ---------- passes ---------- */
+
+/* ---------- tracks: circuits shared by every club; laps timed from your recorded drives ---------- */
+const fmtKm = m => m ? (m / 1000).toFixed(m % 1000 ? 3 : 1).replace(/0+$/, '').replace(/\.$/, '') + ' km' : '';
+async function tracksView(){
+  $app.innerHTML = head() + `<div class="wrap"><h2>The tracks</h2><p class="mute">Record a drive while you're on track and your laps are timed by themselves: phone in a fixed mount, app open, screen on. Only you see your lap times; the crew sees positions.</p><div id="tl"><p class="empty">Loading…</p></div></div>`;
+  bindSignout();
+  const [{ data: trs }, { data: mine }] = await Promise.all([sb.from('tracks').select('*').order('name'),
+    sb.from('lap_times').select('track_id,lap_ms,recorded_at').eq('member_id', S.user.id)]);
+  const lbs = await Promise.all((trs || []).map(t => sb.rpc('club_track_leaderboard', { p_track: t.id, p_club: S.club.id }).then(x => x.data || [])));
+  document.getElementById('tl').innerHTML = (trs || []).map((t, i) => { const ls = (mine || []).filter(l => l.track_id === t.id), best = ls.length ? Math.min(...ls.map(l => l.lap_ms)) : null,
+      me = lbs[i].find(r => r.is_me), days = new Set(ls.map(l => l.recorded_at.slice(0, 10))).size;
+    return `<a href="#track-${esc(t.id)}" class="card" style="display:block;text-decoration:none;color:inherit">
+      <div class="row"><div><div style="font-weight:800;font-size:18px">${esc(t.name)}</div><div class="mute">${esc([t.region, fmtKm(t.length_m), t.direction].filter(Boolean).join(' · '))}</div></div>
+        <div class="sp mid">${best != null ? fmtMs(best) : '–'}</div></div>
+      <div class="mute" style="margin-top:6px">${ls.length ? `${ls.length} lap${ls.length > 1 ? 's' : ''} over ${days} day${days > 1 ? 's' : ''}` : 'No laps yet'}${me ? ` · P${me.pos} of ${lbs[i].length} in the ${esc(S.club.short_name)}` : lbs[i].length ? ` · ${lbs[i].length} in the crew have laps` : ''}</div></a>`; }).join('') || '<p class="empty">No tracks yet.</p>';
+}
+async function trackView(id){
+  $app.innerHTML = head() + `<div class="wrap"><p><a href="#tracks">← Tracks</a></p><div id="tv"><p class="empty">Loading…</p></div></div>`;
+  bindSignout();
+  const [{ data: t }, { data: lb }, { data: laps }] = await Promise.all([sb.from('tracks').select('*').eq('id', id).maybeSingle(),
+    sb.rpc('club_track_leaderboard', { p_track: id, p_club: S.club.id }),
+    sb.from('lap_times').select('lap_ms,recorded_at,car_id,drive_id').eq('track_id', id).eq('member_id', S.user.id).order('recorded_at')]);
+  const el = document.getElementById('tv'); if (!el) return;
+  if (!t) return el.innerHTML = '<p class="err">Couldn’t find that track.</p>';
+  const admin = isAdmin(), owner = !!S.me?.is_owner, carById = Object.fromEntries(S.cars.map(c => [c.id, carName(c)]));
+  const sessions = {}; (laps || []).forEach(l => (sessions[l.drive_id || l.recorded_at.slice(0, 10)] ||= []).push(l));
+  const sess = Object.values(sessions).sort((a, b) => b[0].recorded_at.localeCompare(a[0].recorded_at));
+  const best = laps?.length ? laps.reduce((a, b) => b.lap_ms < a.lap_ms ? b : a) : null;
+  el.innerHTML = `<h2 style="margin-top:0">${esc(t.name)}</h2><p class="mute">${esc([t.region, fmtKm(t.length_m), t.direction].filter(Boolean).join(' · '))}</p>
+    <div id="map" style="height:280px;border-radius:14px;background:#0f0f0f;border:1px solid var(--line);margin:12px 0"></div>
+    <p class="mute" style="font-size:13px">${t.sf_a_lat != null ? 'The white line is the start/finish line.' : 'Start/finish line not set yet: until it is, each lap is timed from the fastest point of the main straight, which gives the same lap times.'}${best ? ' The red line is your best lap’s drive.' : ''}</p>
+    ${owner ? `<div id="sfset"></div>` : ''}
+    <h3 class="rye" style="font-size:20px;margin:20px 0 6px;color:var(--red2)">The ${esc(S.club.short_name)}</h3>
+    ${lb?.length ? `<div class="card"><table><thead><tr><th></th><th>Driver</th><th>Car</th>${admin ? '<th class="n">Best lap</th>' : ''}</tr></thead><tbody>
+      ${lb.map(r => `<tr class="${r.is_me ? 'me' : ''}"><td class="pos">${r.pos}</td><td>${esc(r.display_name)}${r.is_me ? ' <span class="pill red">You</span>' : ''}</td><td class="mute">${esc(r.car || '')}</td>${admin ? `<td class="n">${fmtMs(r.lap_ms)}</td>` : ''}</tr>`).join('')}
+      </tbody></table>${admin ? '' : '<p class="mute" style="margin-top:10px">Positions only. Your own times are below.</p>'}</div>` : '<p class="empty">Nobody in the crew has a lap here yet.</p>'}
+    <h3 class="rye" style="font-size:20px;margin:20px 0 6px;color:var(--red2)">Your laps</h3>
+    ${sess.length ? sess.map((ls, i) => { const b = Math.min(...ls.map(l => l.lap_ms));
+      return `<div class="card"><div class="row"><div><b>${fmtDate(ls[0].recorded_at)}</b><div class="mute">${esc(carById[ls[0].car_id] || '')} · ${ls.length} lap${ls.length > 1 ? 's' : ''}</div></div><div class="sp mid">${fmtMs(b)}</div>
+        <button class="sm ghost" data-sx="${i}">Laps</button></div>
+        <div class="runs hidden" id="sx-${i}" style="margin-top:8px">${ls.map((l, k) => `<div><span>Lap ${k + 1}</span><b style="${l.lap_ms === b ? 'color:#5fd38a' : ''}">${fmtMs(l.lap_ms)}</b></div>`).join('')}
+        ${ls[0].drive_id ? `<div><a href="#mydrive-${esc(ls[0].drive_id)}">See the drive</a></div>` : ''}</div></div>`; }).join('')
+      : '<p class="mute">No laps yet. Start recording under My drives before you go out on track.</p>'}
+    <p class="mute">Only you and the club admins see your lap times.</p>`;
+  document.querySelectorAll('[data-sx]').forEach(b => b.onclick = () => document.getElementById('sx-' + b.dataset.sx).classList.toggle('hidden'));
+  const map = L.map('map', { zoomControl: false }).setView([t.lat, t.lng], 15);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }).addTo(map);
+  const sfLayer = L.layerGroup().addTo(map);
+  const drawSf = (a, b) => { sfLayer.clearLayers(); if (a) L.polyline([[a.lat, a.lng], [b.lat, b.lng]], { color: '#fff', weight: 5 }).addTo(sfLayer); };
+  if (t.sf_a_lat != null) drawSf({ lat: t.sf_a_lat, lng: t.sf_a_lng }, { lat: t.sf_b_lat, lng: t.sf_b_lng });
+  let pts = [];
+  if (best?.drive_id) {
+    const { data: d } = await sb.from('drives').select('id,log_path').eq('id', best.drive_id).maybeSingle();
+    if (d) { pts = (await loadTrack(d)).filter(p => haversine(p, t) <= (t.radius_m || 1200));
+      if (pts.length > 1) { const pl = L.polyline(pts.map(p => [p.lat, p.lng]), { color: '#e0303f', weight: 3, opacity: .9 }).addTo(map); map.fitBounds(pl.getBounds(), { padding: [20, 20] }); } }
+  }
+  const sf = document.getElementById('sfset');
+  if (sf) {
+    if (pts.length < 20) sf.innerHTML = '<p class="mute" style="font-size:13px">Platform owner: once you have a drive here, you can tap the track on this map to set the start/finish line.</p>';
+    else { sf.innerHTML = `<button class="sm ghost" id="sfgo">${t.sf_a_lat != null ? 'Move' : 'Set'} the start/finish line</button> <span class="mute" id="sfm" style="font-size:13px"></span>`;
+      document.getElementById('sfgo').onclick = () => { document.getElementById('sfm').textContent = 'Tap the red line where the start/finish line is.';
+        map.once('click', async e => { let bi = 0, bd = 1e9; pts.forEach((p, i) => { const dd = haversine(p, { lat: e.latlng.lat, lng: e.latlng.lng }); if (dd < bd) { bd = dd; bi = i; } });
+          if (bd > 40) return document.getElementById('sfm').textContent = 'That’s off the track. Tap Set again and tap on the red line.';
+          const [a, b] = lineAcross(pts, bi, 20); drawSf(a, b);
+          const { error } = await sb.from('tracks').update({ sf_a_lat: a.lat, sf_a_lng: a.lng, sf_b_lat: b.lat, sf_b_lng: b.lng }).eq('id', t.id);
+          document.getElementById('sfm').textContent = error ? error.message : 'Saved. Laps from now on are timed at this line.'; }); };
+    }
+  }
+}
 async function passesView(){
   $app.innerHTML = head() + `<div class="wrap"><h2>The passes</h2><p class="mute">Your best time on each pass (only you see it), and where you sit in the crew.</p>
     <div id="sg"></div><div id="pl"><p class="empty">Loading…</p></div>
@@ -896,7 +992,8 @@ function motionGps(m, speedMs, t){   /* each GPS fix with a speed: learn "forwar
   }
   m.lastV = speedMs; m.lastVt = t; m.acc = [0,0,0]; m.accN = 0;
 }
-const hasOffRoad = () => ['sa-cayenne'].includes(S.club?.slug);   /* clubs that get the tilt and gradient page */
+const hasOffRoad = () => ['sa-cayenne'].includes(S.club?.slug);
+const hasTracks = () => !['sa-cayenne'].includes(S.club?.slug);   /* clubs that get the Tracks tab (not the Cayenne off-road club) */   /* clubs that get the tilt and gradient page */
 function dialHtml(){
   const g = gdialHtml();
   if (!hasOffRoad()) return '<p class="mute" id="gnote" style="min-height:1.4em;margin:0 0 8px;font-size:13px"></p>' + g;
@@ -1240,7 +1337,16 @@ function saveView(r){
       if (runs.length) { const { error: e2 } = await sb.from('segment_efforts').insert(runs.map(x => ({ ...x, member_id: S.user.id, car_id: car || null, drive_id: id })));
         if (!e2) timed = runs.map(x => (segs || []).find(s => s.id === x.segment_id)).filter(Boolean); }
     } catch (e) {}
-    $app.innerHTML = head() + `<div class="wrap"><div class="card" style="text-align:center"><h2 style="margin-top:0">Drive saved</h2><p>${(r.dist/1000).toFixed(1)} km in ${fmtDur((r.end-r.start)/1000)}.</p>
+    let lapsMsg = '';
+    if (hasTracks()) try {
+      const { data: trs } = await sb.from('tracks').select('*');
+      const good = r.pts.filter(p => p.acc == null || p.acc <= 50), laps = timeLaps(good, trs || []), car = document.getElementById('sc')?.value || r.car_id;
+      if (laps.length) { const { error: e3 } = await sb.from('lap_times').upsert(laps.map(x => ({ track_id: x.track_id, lap_ms: x.lap_ms, recorded_at: x.recorded_at,
+          member_id: S.user.id, car_id: car || null, drive_id: id, shared: true, source: 'phone' })), { onConflict: 'member_id,track_id,recorded_at', ignoreDuplicates: true });
+        if (!e3) lapsMsg = [...new Set(laps.map(x => x.track_id))].map(tid => { const ls = laps.filter(x => x.track_id === tid), t = trs.find(x => x.id === tid);
+          return `<p>${ls.length} lap${ls.length > 1 ? 's' : ''} at <a href="#track-${esc(tid)}">${esc(t.name)}</a>, best <b>${fmtMs(Math.min(...ls.map(x => x.lap_ms)))}</b>.</p>`; }).join(''); }
+    } catch (e) {}
+    $app.innerHTML = head() + `<div class="wrap"><div class="card" style="text-align:center"><h2 style="margin-top:0">Drive saved</h2>${lapsMsg}<p>${(r.dist/1000).toFixed(1)} km in ${fmtDur((r.end-r.start)/1000)}.</p>
       ${timed.length ? `<p>Timed through ${timed.map(s => `<b>${esc(s.name)}</b> (${esc(s.direction)})`).join(', ')}. Your time is under <a href="#passes">Passes</a>.</p>` : ''}<a href="#mydrive-${esc(id)}">See the route</a></div></div>`;
     bindSignout();
   };
@@ -1483,7 +1589,7 @@ async function crewView(){
 }
 
 /* ---------- routing ---------- */
-const VIEWS = { suggest: suggestView, passes: passesView, drives: drivesView, record: recordView, garage: garageView, crew: crewView };
+const VIEWS = { suggest: suggestView, passes: passesView, tracks: tracksView, drives: drivesView, record: recordView, garage: garageView, crew: crewView };
 /* ---------- live drive: the crew on one map ---------- */
 const isLive = g => !!g.live_started_at && !g.live_ended_at && Date.now() - new Date(g.live_started_at) < 14 * 36e5;
 function liveBlock(g, past){
@@ -1629,6 +1735,8 @@ function route(){
   if (k.startsWith('drive-')) { tabs(); window.scrollTo(0, 0); return drivesView(k.slice(6)); }
   if (k.startsWith('mydrive-')) { tabs(); window.scrollTo(0, 0); return myDriveView(k.slice(8)); }
   if (k.startsWith('live-')) { tabs(); window.scrollTo(0, 0); return liveView(k.slice(5)); }
+  if (k.startsWith('track-') && hasTracks()) { tabs(); window.scrollTo(0, 0); return trackView(k.slice(6)); }
+  if (k === 'tracks' && !hasTracks()) k = 'garage';
   if (!VIEWS[k] || (k==='crew' && !isAdmin())) k = 'garage';
   tabs(); VIEWS[k](); window.scrollTo(0, 0);
 }
