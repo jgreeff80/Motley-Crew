@@ -103,6 +103,7 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 .pcard{border:1px solid var(--red2);border-radius:14px;padding:10px 12px;margin:0 0 12px;background:#0d0d0e}.pcard .pt{font-size:12px;letter-spacing:2px;color:#bfc2c7}.pcard .pv{font-size:46px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.pcard .pn{font-size:13px;color:#bfc2c7}.pcard.best .pn{color:#3fb950}
 .pbest{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.pbest b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.pbest span{font-size:12px;color:var(--mute)}
 .osmdim{filter:brightness(.62) contrast(1.1) saturate(.6)}
+.osmdark{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.85) saturate(.35)}
 .mapsw{display:flex;background:rgba(0,0,0,.72);border:1px solid #444;border-radius:999px;padding:2px}.mapsw button{min-height:28px;padding:3px 12px;font-size:12px;background:transparent;color:#ddd}.mapsw button.on{background:var(--ink);color:#000}
 .grleg{display:flex;align-items:center;gap:8px;justify-content:center;font-size:12px;color:var(--mute);margin:8px 0 0}.grleg i{display:block;width:150px;height:6px;border-radius:3px;background:linear-gradient(90deg,#28d25a,#cfcfcf 50%,#ff2d2d)}.grleg i.spd{background:linear-gradient(90deg,#cfcfcf,#f5b324 50%,#ff2d2d)}
 .gdial img,.gdial svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -313,13 +314,14 @@ async function loadTrack(d, whole){   /* whole = the full log ({points, level, �
     const { data: tr } = await sb.from('drive_tracks').select('points').eq('drive_id', d.id).maybeSingle(); return whole ? { points: tr?.points || [] } : tr?.points || [];
   } catch (e) { return whole ? { points: [] } : []; }
 }
-/* base maps: CARTO dark (falls back to the standard OpenStreetMap map if its tiles won't load) and Esri satellite */
+/* base maps. CARTO's dark map now needs a key (without one every tile says "API key required"), so the Map is the
+   standard OpenStreetMap map turned dark in the browser; put a free CARTO key in CARTO_KEY to use CARTO's own dark map. */
+const CARTO_KEY = '';
 function addBase(map, def, withSwitch){
-  const osm = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors', className: 'osmdim' });
-  const base = { 'Map': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors © CARTO' }),
+  const base = { 'Map': CARTO_KEY
+      ? L.tileLayer('https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}{r}.png?key=' + CARTO_KEY, { maxZoom: 19, attribution: '© OpenStreetMap contributors © CARTO' })
+      : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors', className: 'osmdark' }),
     'Satellite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }) };
-  let bad = 0, good = 0; base.Map.on('tileload', () => good++).on('tileerror', () => {
-    if (++bad >= 3 && !good && map.hasLayer(base.Map)) { map.removeLayer(base.Map); base.Map = osm(); base.Map.addTo(map); } });
   let name = def || 'Map'; if (withSwitch) try { name = localStorage.getItem('mc_mapbase') || name; } catch (e) {}
   if (!base[name]) name = 'Map';
   base[name].addTo(map);
@@ -517,11 +519,18 @@ async function routesView(){
   const [{ data: rs, error: rerr }, { data: segs }] = await Promise.all([sb.from('routes').select('*').order('sort').order('name'), passSegsQ()]);
   if (rerr) { document.getElementById('rl').innerHTML = '<p class="empty">Couldn’t load the drives just now. Pull down to try again.</p>'; return; }
   const seg = Object.fromEntries((segs || []).map(x => [x.id, x]));
-  const mine = (rs || []).filter(r => r.club_id === S.club.id), shared = (rs || []).filter(r => !r.club_id);
+  const areaOf = r => r.area || (r.region || '').split('·')[0].trim() || 'Other';
+  const areas = [...new Set((rs || []).map(areaOf))].sort((a, b) => (a === 'Other') - (b === 'Other') || a.localeCompare(b));
+  const akey = 'mc_rarea_' + S.club.slug; let area = 'All'; try { area = localStorage.getItem(akey) || 'All'; } catch (e) {}
+  if (area !== 'All' && !areas.includes(area)) area = 'All';
+  const shown = (rs || []).filter(r => area === 'All' || areaOf(r) === area);
+  const mine = shown.filter(r => r.club_id === S.club.id), shared = shown.filter(r => !r.club_id);
   const card = r => `<div class="card route" id="route-${esc(r.id)}">
       <div class="row"><span class="pill">${esc(r.region || '')}</span><span class="mute sp" style="text-align:right">${esc(r.time_text || '')}<br><span id="rk-${esc(r.id)}" style="font-size:13px"></span></span></div>
       <h2 class="rye" style="margin:10px 0 4px;color:var(--red2)">${esc(r.name)}</h2>
+      ${typePill(r) ? `<p style="margin:0 0 6px">${typePill(r)}</p>` : ''}
       ${r.summary ? `<p class="mute" style="margin-top:0">${esc(r.summary)}</p>` : ''}
+      ${trailBlock(r)}
       ${(r.stops || []).some(x => x.lat != null) ? `<div class="rmap" id="rm-${esc(r.id)}" data-rmap="${esc(r.id)}"></div>` : ''}
       <ol class="tl">${routeLetters(r.stops || []).map(([x, l]) => `<li class="${l ? 'lt' : ''}">${l ? `<i class="rl ${l === '●' ? 'st' : ''}">${l === '●' ? '' : l}</i>` : ''}<b>${esc(x.name)}</b>${x.note ? `<span>${esc(x.note)}</span>` : ''}</li>`).join('')}</ol>
       ${(r.segment_ids || []).filter(id => seg[id]).length ? `<p style="margin:6px 0">${r.segment_ids.filter(id => seg[id]).map(id => `<a class="pill red" href="#passes" data-lbr="${esc(id)}" style="text-decoration:none;margin:0 6px 6px 0;display:inline-block">⏱ ${esc(seg[id].name)} · ${esc(seg[id].direction)}</a>`).join('')}</p>` : ''}
@@ -529,10 +538,12 @@ async function routesView(){
       <div class="row" style="gap:8px;flex-wrap:wrap">${r.route_url ? `<a class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="${esc(r.route_url)}">Open in Google Maps</a>` : ''}
         ${admin ? `<button class="sm" data-planr="${esc(r.id)}">Plan this drive</button>` : ''}
         ${(admin && r.club_id === S.club.id) || (S.me?.is_owner && !r.club_id) ? `<button class="sm ghost" data-delr="${esc(r.id)}">Remove</button>` : ''}</div></div>`;
+  document.getElementById('rf').insertAdjacentHTML('beforebegin', areas.length > 1 ? `<div class="seg rarea" style="margin:4px 0 10px;flex-wrap:wrap">${['All'].concat(areas).map(a => `<button type="button" class="sm ${a === area ? 'on' : 'ghost'}" data-area="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : '');
+  document.querySelectorAll('[data-area]').forEach(b => b.onclick = () => { try { localStorage.setItem(akey, b.dataset.area); } catch (e) {} routesView(); });
   document.getElementById('rl').innerHTML = (mine.length ? `<h3 class="rye" style="font-size:20px;margin:14px 0 6px">${esc(theClub(true))}’s drives</h3>${mine.map(card).join('')}` : '')
     + (shared.length ? `${mine.length ? '<h3 class="rye" style="font-size:20px;margin:18px 0 6px">More drives</h3>' : ''}${shared.map(card).join('')}` : '')
-    || '<p class="empty">No drives in the library yet.</p>';
-  routeMaps(rs || []);
+    || `<p class="empty">${area === 'All' ? 'No drives in the library yet.' : 'No drives in ' + esc(area) + ' yet.'}</p>`;
+  routeMaps(shown);
   document.querySelectorAll('[data-lbr]').forEach(a => a.onclick = e => { e.preventDefault(); const x = seg[a.dataset.lbr]; leaderboard(x.id, x.name + ' · ' + x.direction); });
   document.querySelectorAll('[data-planr]').forEach(b => b.onclick = () => planDrive(null, rs.find(r => r.id === b.dataset.planr)));
   document.querySelectorAll('[data-delr]').forEach(b => b.onclick = async () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to remove'; return; }
@@ -580,7 +591,9 @@ function routeForm(segs){
   const el = document.getElementById('rf');
   el.innerHTML = `<form class="card" id="rfm"><h3 style="margin-top:0">Add a drive to ${esc(theClub())}’s library</h3>
     <label for="rn">Name</label><input id="rn" required maxlength="120" placeholder="Sunday run to Kleinmond">
+    <label for="ra">Region</label><select id="ra">${['Western Cape', 'Gauteng', 'KwaZulu-Natal', 'Eastern Cape', 'Mpumalanga', 'Free State', 'North West', 'Limpopo', 'Northern Cape', 'Other'].map(a => `<option>${a}</option>`).join('')}</select>
     <label for="rr">Area</label><input id="rr" maxlength="80" placeholder="Western Cape · Overberg coast">
+    ${hasOffRoad() ? `<label for="rty">Road</label><select id="rty"><option value="road">Tar</option><option value="gravel">Gravel</option><option value="4x4">4x4</option></select>` : ''}
     <label for="ru">Google Maps link (optional)</label><input id="ru" type="url" inputmode="url" placeholder="https://maps.app.goo.gl/…">
     <label for="rs">Stops, one per line (add a note after a dash)</label><textarea id="rs" rows="5" placeholder="Engen, Gordon's Bay - Meet&#10;Clarence Drive&#10;Kleinmond - Breakfast"></textarea>
     <label for="rsu">What makes it good</label><textarea id="rsu" rows="2"></textarea>
@@ -590,7 +603,8 @@ function routeForm(segs){
     <p class="err" id="re"></p><button style="width:100%">Add it</button></form>`;
   document.getElementById('rfm').onsubmit = async e => { e.preventDefault();
     const stops = document.getElementById('rs').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const [n, ...rest] = l.split(' - '); return rest.length ? { name: n.trim(), note: rest.join(' - ').trim() } : { name: n.trim() }; });
-    const { error } = await sb.from('routes').insert({ club_id: S.club.id, created_by: S.user.id, name: rn.value.trim(), region: rr.value.trim() || null, route_url: ru.value.trim() || null, stops,
+    const { error } = await sb.from('routes').insert({ club_id: S.club.id, created_by: S.user.id, name: rn.value.trim(), region: rr.value.trim() || null, area: document.getElementById('ra').value,
+      route_type: document.getElementById('rty')?.value || 'road', route_url: ru.value.trim() || null, stops,
       summary: rsu.value.trim() || null, tips: rt2.value.trim() || null, time_text: rtt.value.trim() || null, segment_ids: [...document.querySelectorAll('[data-rseg]:checked')].map(c => c.value), sort: 50 });
     if (error) return re.textContent = error.message; routesView(); };
 }
@@ -1106,6 +1120,11 @@ async function planDrive(fromId, fromRoute){
     t.value = fromRoute.name; m.value = st[0]?.name || ''; document.getElementById('ml').value = fromRoute.route_url || '';
     S.route = fromRoute.route_url ? { url: fromRoute.route_url, stops: null } : null;
     x.value = [fromRoute.summary, st.length ? 'Route: ' + st.map(z => z.name + (z.note ? ` (${z.note})` : '')).join(' → ') : '', fromRoute.tips].filter(Boolean).join('\n\n');
+    if (off && fromRoute.route_type && fromRoute.route_type !== 'road') { setType(fromRoute.route_type); const tr = fromRoute.trail || {};
+      document.getElementById('tg').value = tr.grade || ''; document.getElementById('tso').checked = !!tr.stock_ok;
+      document.querySelectorAll('[data-sf]').forEach(c => c.checked = (tr.surface || []).includes(c.dataset.sf));
+      document.getElementById('tty').value = tr.tyres || ''; document.getElementById('tw').value = tr.water || '';
+      document.getElementById('tp').value = tr.permit || ''; document.getElementById('tb').value = tr.bailouts || ''; document.getElementById('tsg').value = tr.signal || ''; }
     const ss = new Set(fromRoute.segment_ids || []); document.querySelectorAll('#psf input[type=checkbox]').forEach(c => c.checked = ss.has(c.value));
     document.getElementById('ms').innerHTML = `<p class="mute" style="margin-top:8px">From the drives library: “${esc(fromRoute.name)}”. Pick the date and time, check the rest, and post.</p>`;
   }

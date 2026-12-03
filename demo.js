@@ -46,7 +46,12 @@ window.MCDemo = (() => {
         route_url: 'https://www.google.com/maps/dir/?api=1&origin=Paarl&destination=Wellington&waypoints=Rawsonville%7CSlanghoek%7CWolseley', tips: 'Bainskloof is narrow with stone walls: keep it tidy.', segment_ids: ['s2'] },
       { id: 'r4', club_id: null, name: "Chapman's Peak, Misty Cliffs and Boyes Drive", region: 'Western Cape · Cape Peninsula', time_text: 'Half a day', summary: "Round the Peninsula: Chapman's Peak from Hout Bay, past Misty Cliffs to Scarborough, across to Simon's Town and Kalk Bay, then back up over Boyes Drive.",
         stops: [{ name: 'Hout Bay', note: 'Meet' }, { name: "Chapman's Peak Drive", note: 'Toll road' }, { name: 'Kommetjie' }, { name: 'Misty Cliffs' }, { name: 'Scarborough', note: 'Coffee stop' }, { name: "Simon's Town" }, { name: 'Kalk Bay' }, { name: 'Boyes Drive', note: 'Views over False Bay' }, { name: 'Muizenberg', note: 'Finish' }],
-        route_url: 'https://www.google.com/maps/dir/?api=1&origin=Hout+Bay&destination=Muizenberg', tips: "Chapman's Peak is a toll road and closes for rockfalls: check its road status first.", segment_ids: [] }],
+        route_url: 'https://www.google.com/maps/dir/?api=1&origin=Hout+Bay&destination=Muizenberg', tips: "Chapman's Peak is a toll road and closes for rockfalls: check its road status first.", segment_ids: [] },
+      { id: 'r5', club_id: CLUB.id, name: 'Breedtsnek: gravel over the Magaliesberg', region: 'North West · Magaliesberg, about 1½ h from Joburg', area: 'Gauteng', route_type: 'gravel', time_text: 'Half a day',
+        summary: 'A rough gravel climb over the Magaliesberg from Maanhaarrand to Buffelspoort, with big views from the top.',
+        trail: { grade: 3, surface: ['gravel', 'rock'], stock_ok: true, tyres: 'About 1.4 bar on the pass; high suspension setting', permit: 'None, it\'s a public road' },
+        stops: [{ name: 'Fourways', note: 'Meet', lat: -26.0185, lng: 28.006 }, { name: 'Maanhaarrand, foot of the pass', note: 'Air down', lat: -25.879648, lng: 27.447977 }, { name: 'Buffelspoort, north foot', note: 'Air up', lat: -25.830521, lng: 27.443051 }, { name: 'Hartbeespoort Dam', note: 'Lunch', lat: -25.745, lng: 27.889 }], segment_ids: [], sort: 10 }],
+
     perfRuns: [{ kind: '0-100', ms: 4910, car_id: 'car-1', recorded_at: days(-3) }, { kind: '0-100', ms: 5240, car_id: 'car-1', recorded_at: days(-17) },
       { kind: '100-200', ms: 11820, car_id: 'car-1', recorded_at: days(-17) }, { kind: '80-120', ms: 3640, car_id: 'car-1', recorded_at: days(-3) },
       { kind: '0-100', ms: 9120, car_id: 'car-2', recorded_at: days(-9) }],
