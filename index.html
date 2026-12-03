@@ -1307,7 +1307,7 @@ const opts = list => list.map(v => `<option value="${esc(v)}"></option>`).join('
 
 /* ---------- garage ---------- */
 /* ---------- Garage trump cards: the published factory figures next to your own best times ---------- */
-const SPEC_ROWS = [['ps', 'Power', 'PS', 0], ['nm', 'Torque', 'Nm', 0], ['kg', 'Weight', 'kg', 0], ['top', 'Top speed', 'km/h', 0]];
+const SPEC_ROWS = [['kw', 'Power', 'kW', 0], ['nm', 'Torque', 'Nm', 0], ['kg', 'Weight', 'kg', 0], ['top', 'Top speed', 'km/h', 0]];
 const fmtS = v => v == null ? '–' : String(+(+v).toFixed(2));
 const sec = ms => (ms / 1000).toFixed(2);
 function trumpHtml(c, runs){
@@ -1320,7 +1320,7 @@ function trumpHtml(c, runs){
   const z100 = fac.z100, z200 = fac.z200;
   const hist = runs.slice().sort((a, b) => new Date(b.recorded_at) - new Date(a.recorded_at));
   const b100 = best['0-100'], w100 = b100 && z100 != null && b100.ms / 1000 <= z100;
-  return `<div class="trump"><div class="ttop"><div class="tchips" style="margin:0">${fac.ps ? `<span><b>${fac.ps}</b> PS</span>` : ''}${z100 != null ? `<span><b>${fmtS(z100)}</b> s 0–100 factory</span>` : ''}
+  return `<div class="trump"><div class="ttop"><div class="tchips" style="margin:0">${fac.kw ? `<span><b>${fac.kw}</b> kW</span>` : ''}${z100 != null ? `<span><b>${fmtS(z100)}</b> s 0–100 factory</span>` : ''}
       <span>your best <b class="${w100 ? 'win' : ''}">${b100 ? sec(b100.ms) + ' s' : '–'}</b></span></div>
       <button class="sm ghost" data-tdet="${esc(c.id)}" aria-expanded="false">Details ▾</button></div>
     <div class="hidden" id="td-${esc(c.id)}"><div class="th"><span>${esc(fac.name || 'Your figures')}</span><span>Factory</span><span>Yours</span></div>
@@ -1331,13 +1331,13 @@ function trumpHtml(c, runs){
       ${hist.length ? `<button class="sm ghost" data-hist="${esc(c.id)}">History (${hist.length} run${hist.length > 1 ? 's' : ''})</button>` : ''}</div>
       <div class="runs hidden" id="h-${esc(c.id)}" style="margin-top:8px">${hist.map(r => `<div><span>${esc(new Date(r.recorded_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }))}</span><span>${esc(r.kind.replace('-', '–'))} km/h</span><b>${sec(r.ms)} s</b></div>`).join('')}</div>
       <form class="hidden" id="sf-${esc(c.id)}" style="margin-top:8px"><p class="mute" style="margin:0 0 4px">For a tuned or modified car. Leave a box empty to keep the factory figure. Your times are always measured against the factory ones.</p>
-        <div class="row" style="gap:8px">${[['ps', 'Power (PS)'], ['nm', 'Torque (Nm)'], ['kg', 'Weight (kg)'], ['top', 'Top speed (km/h)']].map(([k, l]) =>
+        <div class="row" style="gap:8px">${[['kw', 'Power (kW)'], ['nm', 'Torque (Nm)'], ['kg', 'Weight (kg)'], ['top', 'Top speed (km/h)']].map(([k, l]) =>
           `<div style="flex:1 1 120px"><label>${l}<input name="${k}" type="number" inputmode="decimal" step="any" min="0" value="${own[k] ?? ''}" placeholder="${fac[k] ?? ''}"></label></div>`).join('')}</div>
         <div class="row" style="gap:8px;margin-top:8px"><button class="sm">Save</button>${c.spec ? '<button type="button" class="sm ghost" data-clear>Back to factory figures</button>' : ''}</div><p class="err"></p></form></div></div></div>`;
 }
 function crewChips(c){
   const f = specFor(c); if (!f) return '';
-  return `<div class="tchips">${f.ps ? `<span><b>${f.ps}</b> PS</span>` : ''}${f.z100 ? `<span><b>${fmtS(f.z100)}</b> s 0–100</span>` : ''}${f.top ? `<span><b>${f.top}</b> km/h</span>` : ''}${f.own ? '<span>modified</span>' : ''}</div>`;
+  return `<div class="tchips">${f.kw ? `<span><b>${f.kw}</b> kW</span>` : ''}${f.z100 ? `<span><b>${fmtS(f.z100)}</b> s 0–100</span>` : ''}${f.top ? `<span><b>${f.top}</b> km/h</span>` : ''}${f.own ? '<span>modified</span>' : ''}</div>`;
 }
 function bindTrumps(){
   document.querySelectorAll('[data-tdet]').forEach(b => b.onclick = () => { const d = document.getElementById('td-' + b.dataset.tdet), open = d.classList.toggle('hidden') === false;

@@ -1,6 +1,6 @@
 /* Published factory figures for the Garage trump cards.
    One entry per car the crew drives. `m` is matched against "make model variant year" (lower case).
-   ps = power (PS), nm = torque, kg = weight (as published), top = top speed km/h,
+   ps = power as published (PS; shown in kW), nm = torque, kg = weight (as published), top = top speed km/h,
    z100 = 0-100 km/h s, z200 = 0-200 km/h s, i80 = 80-120 km/h s (in gear). Leave a figure out when no trustworthy source gives it.
    An owner can record power, torque, weight and top speed for a modified car (cars.spec); times always compare with the factory figures. */
 const SPECS = [
@@ -35,6 +35,8 @@ const SPECS = [
     ps: 165, nm: 230, kg: 1110, top: 218, z100: 7.3, note: '7.4 s with the automatic',
     src: 'Abarth technical sheet (Stellantis)', url: 'https://www.media.stellantis.com/uploads/em/2016/ABARTH/Schde_tecniche/160607_Abarth_595_Technical-Specs_ENG.pdf' },
 ];
+/* shown in kW: worked out from the published PS (1 PS = 0.7355 kW); matches each maker's quoted kW */
+SPECS.forEach(s => { if (s.ps) s.kw = Math.round(s.ps * 0.73549875); });
 function specKey(c){ return [c.make, c.model, c.variant, c.model_year].filter(Boolean).join(' ').toLowerCase(); }
 /* the figures for a car: the owner's own (modified car) on top of the published ones */
 function specFor(c){
