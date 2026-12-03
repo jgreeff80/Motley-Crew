@@ -2,13 +2,14 @@
    Open the app with ?demo (…/Motley-Crew/?demo). Nothing here talks to the club database. */
 window.MCDemo = (() => {
   const ME = 'demo-me';
-  const HOSTCLUB = { cayenne: 'sa-cayenne', motley: 'motley-crew', chads: 'chads-breakfast' }[location.hostname.split('.').length > 2 ? location.hostname.split('.')[0].toLowerCase() : ''];
+  const HOSTCLUB = { cayenne: 'sa-cayenne', motley: 'motley-crew', chads: 'chads-breakfast', wlf: 'team-wlf' }[location.hostname.split('.').length > 2 ? location.hostname.split('.')[0].toLowerCase() : ''];
   const SLUG = new URLSearchParams(location.search).get('club') || HOSTCLUB || (() => { try { return localStorage.getItem('mc_club'); } catch (e) { return null; } })() || 'motley-crew';
   const REAL = location.origin + location.pathname + '?club=' + encodeURIComponent(SLUG);
   const CLUBS = [
     { id: 'c-motley', slug: 'motley-crew', name: 'Motley Crew Car Club', short_name: 'Motley Crew', accent: '#bf1e2e', heading_font: 'Rye', logo: 'logo.jpg' },
     { id: 'c-cayenne', slug: 'sa-cayenne', name: 'SA Custom Cayenne Club', short_name: 'Custom Cayenne', accent: '#d9842b', heading_font: 'Michroma', logo: 'clubs/sa-cayenne.png' },
-    { id: 'c-chads', slug: 'chads-breakfast', name: "Chad's Sunday Breakfast Club", short_name: "Chad's Breakfast Club", accent: '#f26a1b', heading_font: 'Russo One', logo: 'clubs/chads-breakfast.png' }
+    { id: 'c-chads', slug: 'chads-breakfast', name: "Chad's Sunday Breakfast Club", short_name: "Chad's Breakfast Club", accent: '#f26a1b', heading_font: 'Russo One', logo: 'clubs/chads-breakfast.png' },
+    { id: 'c-wlf', slug: 'team-wlf', name: 'Team WLF', short_name: 'Team WLF', accent: '#d7263d', heading_font: 'Russo One', logo: 'clubs/team-wlf.png' }
   ];
   const CLUB = CLUBS.find(c => c.slug === SLUG) || CLUBS[0];
   const days = n => new Date(Date.now() + n * 864e5).toISOString();
@@ -150,7 +151,7 @@ window.MCDemo = (() => {
     }
     switch (st.table) {
       case 'profiles': return { data: st.single ? data.me : [data.me], error: null };
-      case 'clubs': { const k = st.filters.slug || ('subdomain' in st.filters ? ({ cayenne: 'sa-cayenne', motley: 'motley-crew', chads: 'chads-breakfast' }[st.filters.subdomain] || '-') : null);
+      case 'clubs': { const k = st.filters.slug || ('subdomain' in st.filters ? ({ cayenne: 'sa-cayenne', motley: 'motley-crew', chads: 'chads-breakfast', wlf: 'team-wlf' }[st.filters.subdomain] || '-') : null);
         const c = k ? (CLUBS.find(x => x.slug === k) || null) : CLUBS; return { data: st.single ? c : (Array.isArray(c) ? c : [c]), error: null }; }
       case 'club_members': return st.filters.user_id ? { data: [{ club_id: CLUB.id, role: 'member', clubs: CLUB }], error: null }
         : { data: data.crewCars.map((c, i) => ({ user_id: 'u' + i })), error: null };

@@ -175,11 +175,13 @@ const DEMO = new URLSearchParams(location.search).has('demo');
 const sb = DEMO ? MCDemo.client() : supabase.createClient(SB_URL, SB_KEY);
 const $app = document.getElementById('app'), $tabs = document.getElementById('tabs');
 const S = { user: null, me: null, cars: [], rec: null, club: null, role: null, clubs: [] };
+/* "the Motley Crew", but "Team WLF" (no "the" before a name that starts with Team or The) */
+const theClub = cap => { const n = S.club?.short_name || ''; return /^(the|team)\b/i.test(n) ? n : (cap ? 'The ' : 'the ') + n; };
 const isAdmin = () => S.role === 'admin' || !!S.me?.is_owner;
 const LOGO = () => S.club?.logo || 'logo.jpg';
 const clubLink = (slug, extra = '') => location.origin + location.pathname + '?club=' + encodeURIComponent(slug) + extra;
 function lighten(hex, k){ const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * k)); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); }
-/* a club's own address (cayenne.<domain>, motley.<domain>, chads.<domain>) opens that club: the first part of the address is clubs.subdomain */
+/* a club's own address (cayenne.<domain>, motley.<domain>, chads.<domain>, wlf.<domain>) opens that club: the first part of the address is clubs.subdomain */
 const HOST_SUB = location.hostname.split('.').length > 2 ? location.hostname.split('.')[0].toLowerCase() : null;
 async function loadClub(){
   const q = new URLSearchParams(location.search).get('club');
@@ -206,7 +208,7 @@ async function loadClub(){
   document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', data.short_name);
   const icon = data.logo === 'logo.jpg' ? 'apple-touch-icon.png' : data.logo.replace(/\.png$/, '-icon.png');
   document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"]').forEach(l => l.setAttribute('href', icon));
-  if (['motley-crew', 'sa-cayenne', 'chads-breakfast'].includes(data.slug)) document.querySelector('link[rel="manifest"]')?.setAttribute('href', 'manifest-' + data.slug + '.webmanifest');
+  if (['motley-crew', 'sa-cayenne', 'chads-breakfast', 'team-wlf'].includes(data.slug)) document.querySelector('link[rel="manifest"]')?.setAttribute('href', 'manifest-' + data.slug + '.webmanifest');
   return true;
 }
 
@@ -390,7 +392,7 @@ async function tracksView(){
     return `<a href="#track-${esc(t.id)}" class="card" style="display:block;text-decoration:none;color:inherit">
       <div class="row"><div><div style="font-weight:800;font-size:18px">${esc(t.name)}</div><div class="mute">${esc([t.region, fmtKm(t.length_m), t.direction].filter(Boolean).join(' · '))}</div></div>
         <div class="sp mid">${best != null ? fmtMs(best) : '–'}</div></div>
-      <div class="mute" style="margin-top:6px">${ls.length ? `${ls.length} lap${ls.length > 1 ? 's' : ''} over ${days} day${days > 1 ? 's' : ''}` : 'No laps yet'}${me ? ` · P${me.pos} of ${lbs[i].length} in the ${esc(S.club.short_name)}` : lbs[i].length ? ` · ${lbs[i].length} in the crew have laps` : ''}</div></a>`; }).join('') || '<p class="empty">No tracks yet.</p>';
+      <div class="mute" style="margin-top:6px">${ls.length ? `${ls.length} lap${ls.length > 1 ? 's' : ''} over ${days} day${days > 1 ? 's' : ''}` : 'No laps yet'}${me ? ` · P${me.pos} of ${lbs[i].length} in ${esc(theClub())}` : lbs[i].length ? ` · ${lbs[i].length} in the crew have laps` : ''}</div></a>`; }).join('') || '<p class="empty">No tracks yet.</p>';
 }
 async function trackView(id){
   $app.innerHTML = head() + `<div class="wrap"><p><a href="#tracks">← Tracks</a></p><div id="tv"><p class="empty">Loading…</p></div></div>`;
@@ -408,7 +410,7 @@ async function trackView(id){
     <div id="map" style="height:280px;border-radius:14px;background:#0f0f0f;border:1px solid var(--line);margin:12px 0"></div>
     <p class="mute" style="font-size:13px">${t.sf_a_lat != null ? 'The white line is the start/finish line.' : 'Start/finish line not set yet: until it is, each lap is timed from the fastest point of the main straight, which gives the same lap times.'}${best ? ' The red line is your best lap’s drive.' : ''}</p>
     ${owner ? `<div id="sfset"></div>` : ''}
-    <h3 class="rye" style="font-size:20px;margin:20px 0 6px;color:var(--red2)">The ${esc(S.club.short_name)}</h3>
+    <h3 class="rye" style="font-size:20px;margin:20px 0 6px;color:var(--red2)">${esc(theClub(true))}</h3>
     ${lb?.length ? `<div class="card"><table><thead><tr><th></th><th>Driver</th><th>Car</th><th class="n">Best lap</th></tr></thead><tbody>
       ${lb.map(r => `<tr class="${r.is_me ? 'me' : ''}"><td class="pos">${r.pos}</td><td>${esc(r.display_name)}${r.is_me ? ' <span class="pill red">You</span>' : ''}</td><td class="mute">${esc(r.car || '')}</td><td class="n">${fmtMs(r.lap_ms)}</td></tr>`).join('')}
       </tbody></table><p class="mute" style="margin-top:10px">Each driver’s best lap here, timed from their own recorded drives.</p></div>` : '<p class="empty">Nobody in the crew has a lap here yet.</p>'}
@@ -1470,7 +1472,7 @@ async function garageView(){
     sb.from('performance_runs').select('kind,ms,car_id,recorded_at').eq('member_id', S.user.id).order('recorded_at', { ascending: false })]);
   const crew = crewRes?.data || [], runs = runRes?.data || [];
   const open = !S.cars.length;
-  $app.innerHTML = head() + `<div class="wrap"><h2>The ${esc(S.club.short_name)} garage</h2>
+  $app.innerHTML = head() + `<div class="wrap"><h2>${esc(theClub(true))} garage</h2>
     <div class="row"><h3 class="rye" style="font-size:20px;margin:6px 0;color:var(--red2)">Your cars</h3><button class="sm sp ${open ? 'hidden' : ''}" id="addc">Add a car</button></div>
     ${S.cars.length ? '' : '<div class="card"><b>Welcome to the crew.</b> Add your car so the crew can see what you drive.</div>'}${S.cars.map(c => `<div class="card">
     ${c.photo_path ? `<img class="carpic" data-pic="${esc(c.photo_path)}" alt="${esc(carName(c))}">` : `<label class="carph" for="f-${esc(c.id)}">Add a photo of your car</label>`}
