@@ -561,7 +561,7 @@ function routeMaps(rs){
     const map = L.map(el, { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, tap: false, attributionControl: true });
     addBase(map, 'Map');
     const stops = routeLetters(r.stops || []).filter(([x, l]) => l);
-    map.fitBounds(L.latLngBounds(stops.map(([x]) => [x.lat, x.lng])).pad(0.15));
+    map.fitBounds(L.latLngBounds(stops.map(([x]) => [x.lat, x.lng])).pad(0.2));
     const rt = await routeLine(r);
     if (rt?.line?.length) { L.polyline(rt.line, { color: '#000', weight: 8, opacity: .6 }).addTo(map);
       const ln = L.polyline(rt.line, { color: getComputedStyle(document.documentElement).getPropertyValue('--red2').trim() || '#e0303f', weight: 5, dashArray: rt.straight ? '6 8' : null }).addTo(map);
