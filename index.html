@@ -111,6 +111,8 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 .trump .tr{display:grid;grid-template-columns:1.3fr 1fr 1fr;padding:9px 12px;border-bottom:1px solid #222;align-items:baseline}
 .trump .tr:last-child{border-bottom:0}.trump .tr span{color:var(--mute);font-size:13px}
 .trump .tr b{font-variant-numeric:tabular-nums;font-size:17px}.trump .tr b.win{color:#5fd38a}.trump .tr b small{font-size:11px;color:var(--mute);font-weight:400}
+.trump .ttop{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px}.trump .ttop .tchips{font-size:13px}.trump .ttop button{white-space:nowrap;flex:none}.trump .ttop b.win{color:#5fd38a}
+.trump #x,.trump [id^="td-"]{border-top:1px solid var(--line)}
 .trump .tf{padding:8px 12px;font-size:12px;color:var(--mute);border-top:1px solid var(--line)}
 .tchips{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--mute);margin-top:6px}.tchips b{color:var(--ink);font-variant-numeric:tabular-nums}
 .runs{font-size:14px}.runs div{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #222}
@@ -1317,9 +1319,13 @@ function trumpHtml(c, runs){
       <b class="${win ? 'win' : ''}">${b ? sec(b.ms) + '<small> s' + (win ? ' ▲' : '') + '</small>' : '–'}</b></div>`; };
   const z100 = fac.z100, z200 = fac.z200;
   const hist = runs.slice().sort((a, b) => new Date(b.recorded_at) - new Date(a.recorded_at));
-  return `<div class="trump"><div class="th"><span>${esc(fac.name || 'Your figures')}</span><span>Factory</span><span>Yours</span></div>
+  const b100 = best['0-100'], w100 = b100 && z100 != null && b100.ms / 1000 <= z100;
+  return `<div class="trump"><div class="ttop"><div class="tchips" style="margin:0">${fac.ps ? `<span><b>${fac.ps}</b> PS</span>` : ''}${z100 != null ? `<span><b>${fmtS(z100)}</b> s 0–100 factory</span>` : ''}
+      <span>your best <b class="${w100 ? 'win' : ''}">${b100 ? sec(b100.ms) + ' s' : '–'}</b></span></div>
+      <button class="sm ghost" data-tdet="${esc(c.id)}" aria-expanded="false">Details ▾</button></div>
+    <div class="hidden" id="td-${esc(c.id)}"><div class="th"><span>${esc(fac.name || 'Your figures')}</span><span>Factory</span><span>Yours</span></div>
     ${SPEC_ROWS.map(([k, label, u]) => `<div class="tr"><span>${label}</span><b>${fac[k] != null ? fac[k] + `<small> ${u}</small>` : '–'}</b>${yours(k, u)}</div>`).join('')}
-    ${time('0-100', z100)}${time('100-200', z100 != null && z200 != null ? z200 - z100 : null, true)}${time('80-120', null)}
+    ${time('0-100', z100)}${time('100-200', z100 != null && z200 != null ? z200 - z100 : null, true)}${time('80-120', fac.i80 ?? null)}
     <div class="tf">${f?.factory ? `Factory figures: <a href="${esc(fac.url)}" target="_blank" rel="noopener">${esc(fac.src)}</a>${fac.note ? ' · ' + esc(fac.note) : ''}. ` : 'No published figures for this car in the app yet. '}${z200 != null ? '100–200 factory is worked out from their 0–200 and 0–100. ' : ''}Your times are from your own recorded drives; only you and the club admins see them.
       <div class="row" style="margin-top:8px;gap:8px"><button class="sm ghost" data-spec="${esc(c.id)}">${c.spec ? 'Change your figures' : 'Modified? Add your figures'}</button>
       ${hist.length ? `<button class="sm ghost" data-hist="${esc(c.id)}">History (${hist.length} run${hist.length > 1 ? 's' : ''})</button>` : ''}</div>
@@ -1327,13 +1333,15 @@ function trumpHtml(c, runs){
       <form class="hidden" id="sf-${esc(c.id)}" style="margin-top:8px"><p class="mute" style="margin:0 0 4px">For a tuned or modified car. Leave a box empty to keep the factory figure. Your times are always measured against the factory ones.</p>
         <div class="row" style="gap:8px">${[['ps', 'Power (PS)'], ['nm', 'Torque (Nm)'], ['kg', 'Weight (kg)'], ['top', 'Top speed (km/h)']].map(([k, l]) =>
           `<div style="flex:1 1 120px"><label>${l}<input name="${k}" type="number" inputmode="decimal" step="any" min="0" value="${own[k] ?? ''}" placeholder="${fac[k] ?? ''}"></label></div>`).join('')}</div>
-        <div class="row" style="gap:8px;margin-top:8px"><button class="sm">Save</button>${c.spec ? '<button type="button" class="sm ghost" data-clear>Back to factory figures</button>' : ''}</div><p class="err"></p></form></div></div>`;
+        <div class="row" style="gap:8px;margin-top:8px"><button class="sm">Save</button>${c.spec ? '<button type="button" class="sm ghost" data-clear>Back to factory figures</button>' : ''}</div><p class="err"></p></form></div></div></div>`;
 }
 function crewChips(c){
   const f = specFor(c); if (!f) return '';
   return `<div class="tchips">${f.ps ? `<span><b>${f.ps}</b> PS</span>` : ''}${f.z100 ? `<span><b>${fmtS(f.z100)}</b> s 0–100</span>` : ''}${f.top ? `<span><b>${f.top}</b> km/h</span>` : ''}${f.own ? '<span>modified</span>' : ''}</div>`;
 }
 function bindTrumps(){
+  document.querySelectorAll('[data-tdet]').forEach(b => b.onclick = () => { const d = document.getElementById('td-' + b.dataset.tdet), open = d.classList.toggle('hidden') === false;
+    b.textContent = open ? 'Hide ▴' : 'Details ▾'; b.setAttribute('aria-expanded', open); });
   document.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => document.getElementById('h-' + b.dataset.hist).classList.toggle('hidden'));
   document.querySelectorAll('[data-spec]').forEach(b => b.onclick = () => document.getElementById('sf-' + b.dataset.spec).classList.toggle('hidden'));
   document.querySelectorAll('form[id^="sf-"]').forEach(fm => {

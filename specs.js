@@ -1,13 +1,16 @@
 /* Published factory figures for the Garage trump cards.
    One entry per car the crew drives. `m` is matched against "make model variant year" (lower case).
    ps = power (PS), nm = torque, kg = weight (as published), top = top speed km/h,
-   z100 = 0-100 km/h s, z200 = 0-200 km/h s. Leave a figure out when no trustworthy source gives it.
+   z100 = 0-100 km/h s, z200 = 0-200 km/h s, i80 = 80-120 km/h s (in gear). Leave a figure out when no trustworthy source gives it.
    An owner can record power, torque, weight and top speed for a modified car (cars.spec); times always compare with the factory figures. */
 const SPECS = [
   { m: /porsche.*cayenne.*s diesel/, name: 'Cayenne S Diesel (958)',
     ps: 382, nm: 850, kg: 2170, top: 252, z100: 5.7,
     src: 'Porsche via cars-data.com, ADAC', url: 'https://cars-data.com/en/porsche/cayenne/958/diesel-s--70315/specs' },
-  { m: /porsche.*911 turbo(?! s\b).*(997\.2|2009|2010|2011|2012)/, name: '911 Turbo (997.2)',
+  { m: /porsche.*911 turbo(?! s\b).*(997\.1|2006|2007|2008)/, name: '911 Turbo (997.1)',
+    ps: 480, nm: 620, kg: 1585, top: 310, z100: 3.9, z200: 12.8, i80: 3.5, note: 'manual figures; 680 Nm on overboost with Sport Chrono, 3.7 s 0-100 with Tiptronic',
+    src: 'Porsche data via Stuttcars, auto-data.net', url: 'https://stuttcars.com/porsche-911-turbo-997-2007-2009/' },
+  { m: /porsche.*911 turbo(?! s\b)(?!.*997\.1).*(997\.2|2009|2010|2011|2012)/, name: '911 Turbo (997.2)',
     ps: 500, nm: 650, kg: 1570, top: 312, z100: 3.7, note: '3.4 s with PDK and Sport Chrono',
     src: 'Porsche press data via Stuttcars', url: 'https://www.stuttcars.com/porsche-911-turbo-coupe-997-2-2010-2012/' },
   { m: /porsche.*911 gt3 rs.*991\.1|porsche.*911 gt3 rs.*(2015|2016)/, name: '911 GT3 RS (991.1)',
