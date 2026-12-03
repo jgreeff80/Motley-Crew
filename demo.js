@@ -196,7 +196,7 @@ window.MCDemo = (() => {
           return Promise.resolve({ data: { live: true, now: now.toISOString(), riders: crew.map(([n, car, i, lag, me]) => { const [lat, lng] = pt(i); return { user_id: 'lv' + i, name: n, car, lat, lng, at: new Date(now - lag * 1000 - 2000).toISOString(), is_me: !!me, speed_kmh: null }; }) }, error: null });
         }
         if (name.startsWith('live_')) return Promise.resolve({ data: true, error: null });
-        if (name === 'club_track_leaderboard') return Promise.resolve({ data: args.p_track === 'tk-kil' ? data.trackBoard.map(([n, car, me], i) => ({ pos: i + 1, member_id: me ? ME : 'x' + i, display_name: n, car, is_me: !!me, lap_ms: me ? 92650 : null })) : [], error: null });
+        if (name === 'club_track_leaderboard') return Promise.resolve({ data: args.p_track === 'tk-kil' ? data.trackBoard.map(([n, car, me], i) => ({ pos: i + 1, member_id: me ? ME : 'x' + i, display_name: n, car, is_me: !!me, lap_ms: [89870, 92650, 93410, 97220][i] })) : [], error: null });
         const rows = (data.board[args.p_segment] || []).map(([n, car, me], i) => ({ pos: i + 1, member_id: me ? ME : 'x' + i, display_name: n, car, is_me: !!me, elapsed_ms: me ? (data.bests.find(b => b.segment_id === args.p_segment)?.elapsed_ms ?? null) : null }));
         return Promise.resolve({ data: rows, error: null });
       },

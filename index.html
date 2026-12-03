@@ -380,7 +380,7 @@ function pendingView(){
 /* ---------- tracks: circuits shared by every club; laps timed from your recorded drives ---------- */
 const fmtKm = m => m ? (m / 1000).toFixed(m % 1000 ? 3 : 1).replace(/0+$/, '').replace(/\.$/, '') + ' km' : '';
 async function tracksView(){
-  $app.innerHTML = head() + `<div class="wrap"><h2>The tracks</h2><p class="mute">Record a drive while you're on track and your laps are timed by themselves: phone in a fixed mount, app open, screen on. Only you see your lap times; the crew sees positions.</p><div id="tl"><p class="empty">Loading…</p></div></div>`;
+  $app.innerHTML = head() + `<div class="wrap"><h2>The tracks</h2><p class="mute">Record a drive while you're on track and your laps are timed by themselves: phone in a fixed mount, app open, screen on. Each track has a crew leaderboard of best laps.</p><div id="tl"><p class="empty">Loading…</p></div></div>`;
   bindSignout();
   const [{ data: trs }, { data: mine }] = await Promise.all([sb.from('tracks').select('*').order('name'),
     sb.from('lap_times').select('track_id,lap_ms,recorded_at').eq('member_id', S.user.id)]);
@@ -400,7 +400,7 @@ async function trackView(id){
     sb.from('lap_times').select('lap_ms,recorded_at,car_id,drive_id').eq('track_id', id).eq('member_id', S.user.id).order('recorded_at')]);
   const el = document.getElementById('tv'); if (!el) return;
   if (!t) return el.innerHTML = '<p class="err">Couldn’t find that track.</p>';
-  const admin = isAdmin(), owner = !!S.me?.is_owner, carById = Object.fromEntries(S.cars.map(c => [c.id, carName(c)]));
+  const owner = !!S.me?.is_owner, carById = Object.fromEntries(S.cars.map(c => [c.id, carName(c)]));
   const sessions = {}; (laps || []).forEach(l => (sessions[l.drive_id || l.recorded_at.slice(0, 10)] ||= []).push(l));
   const sess = Object.values(sessions).sort((a, b) => b[0].recorded_at.localeCompare(a[0].recorded_at));
   const best = laps?.length ? laps.reduce((a, b) => b.lap_ms < a.lap_ms ? b : a) : null;
@@ -409,9 +409,9 @@ async function trackView(id){
     <p class="mute" style="font-size:13px">${t.sf_a_lat != null ? 'The white line is the start/finish line.' : 'Start/finish line not set yet: until it is, each lap is timed from the fastest point of the main straight, which gives the same lap times.'}${best ? ' The red line is your best lap’s drive.' : ''}</p>
     ${owner ? `<div id="sfset"></div>` : ''}
     <h3 class="rye" style="font-size:20px;margin:20px 0 6px;color:var(--red2)">The ${esc(S.club.short_name)}</h3>
-    ${lb?.length ? `<div class="card"><table><thead><tr><th></th><th>Driver</th><th>Car</th>${admin ? '<th class="n">Best lap</th>' : ''}</tr></thead><tbody>
-      ${lb.map(r => `<tr class="${r.is_me ? 'me' : ''}"><td class="pos">${r.pos}</td><td>${esc(r.display_name)}${r.is_me ? ' <span class="pill red">You</span>' : ''}</td><td class="mute">${esc(r.car || '')}</td>${admin ? `<td class="n">${fmtMs(r.lap_ms)}</td>` : ''}</tr>`).join('')}
-      </tbody></table>${admin ? '' : '<p class="mute" style="margin-top:10px">Positions only. Your own times are below.</p>'}</div>` : '<p class="empty">Nobody in the crew has a lap here yet.</p>'}
+    ${lb?.length ? `<div class="card"><table><thead><tr><th></th><th>Driver</th><th>Car</th><th class="n">Best lap</th></tr></thead><tbody>
+      ${lb.map(r => `<tr class="${r.is_me ? 'me' : ''}"><td class="pos">${r.pos}</td><td>${esc(r.display_name)}${r.is_me ? ' <span class="pill red">You</span>' : ''}</td><td class="mute">${esc(r.car || '')}</td><td class="n">${fmtMs(r.lap_ms)}</td></tr>`).join('')}
+      </tbody></table><p class="mute" style="margin-top:10px">Each driver’s best lap here, timed from their own recorded drives.</p></div>` : '<p class="empty">Nobody in the crew has a lap here yet.</p>'}
     <h3 class="rye" style="font-size:20px;margin:20px 0 6px;color:var(--red2)">Your laps</h3>
     ${sess.length ? sess.map((ls, i) => { const b = Math.min(...ls.map(l => l.lap_ms));
       return `<div class="card"><div class="row"><div><b>${fmtDate(ls[0].recorded_at)}</b><div class="mute">${esc(carById[ls[0].car_id] || '')} · ${ls.length} lap${ls.length > 1 ? 's' : ''}</div></div><div class="sp mid">${fmtMs(b)}</div>
@@ -419,7 +419,7 @@ async function trackView(id){
         <div class="runs hidden" id="sx-${i}" style="margin-top:8px">${ls.map((l, k) => `<div><span>Lap ${k + 1}</span><b style="${l.lap_ms === b ? 'color:#5fd38a' : ''}">${fmtMs(l.lap_ms)}</b></div>`).join('')}
         ${ls[0].drive_id ? `<div><a href="#mydrive-${esc(ls[0].drive_id)}">See the drive</a></div>` : ''}</div></div>`; }).join('')
       : '<p class="mute">No laps yet. Start recording under My drives before you go out on track.</p>'}
-    <p class="mute">Only you and the club admins see your lap times.</p>`;
+    <p class="mute">Your best lap shows on the crew leaderboard. Every other lap is only for you (and the club admins).</p>`;
   document.querySelectorAll('[data-sx]').forEach(b => b.onclick = () => document.getElementById('sx-' + b.dataset.sx).classList.toggle('hidden'));
   const map = L.map('map', { zoomControl: false }).setView([t.lat, t.lng], 15);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }).addTo(map);
