@@ -515,7 +515,7 @@ async function routesView(){
     <p class="mute">Routes worth driving, with the stops and the timed passes on the way. Drive one with friends any time${admin ? ', or tap “Plan this drive” to put it on the calendar for the club' : ''}.</p><div id="rf"></div><div id="rl"><p class="empty">Loading…</p></div></div>`;
   bindSignout();
   const [{ data: rs, error: rerr }, { data: segs }] = await Promise.all([sb.from('routes').select('*').order('sort').order('name'), passSegsQ()]);
-  if (rerr) { $('#rl').innerHTML = '<p class="empty">Couldn’t load the drives just now. Pull down to try again.</p>'; return; }
+  if (rerr) { document.getElementById('rl').innerHTML = '<p class="empty">Couldn’t load the drives just now. Pull down to try again.</p>'; return; }
   const seg = Object.fromEntries((segs || []).map(x => [x.id, x]));
   const mine = (rs || []).filter(r => r.club_id === S.club.id), shared = (rs || []).filter(r => !r.club_id);
   const card = r => `<div class="card route" id="route-${esc(r.id)}">
