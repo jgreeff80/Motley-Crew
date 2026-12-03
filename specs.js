@@ -1,0 +1,43 @@
+/* Published factory figures for the Garage trump cards.
+   One entry per car the crew drives. `m` is matched against "make model variant year" (lower case).
+   ps = power (PS), nm = torque, kg = weight (as published), top = top speed km/h,
+   z100 = 0-100 km/h s, z200 = 0-200 km/h s. Leave a figure out when no trustworthy source gives it.
+   An owner can record power, torque, weight and top speed for a modified car (cars.spec); times always compare with the factory figures. */
+const SPECS = [
+  { m: /porsche.*cayenne.*s diesel/, name: 'Cayenne S Diesel (958)',
+    ps: 382, nm: 850, kg: 2170, top: 252, z100: 5.7,
+    src: 'Porsche via cars-data.com, ADAC', url: 'https://cars-data.com/en/porsche/cayenne/958/diesel-s--70315/specs' },
+  { m: /porsche.*911 turbo(?! s\b).*(997\.2|2009|2010|2011|2012)/, name: '911 Turbo (997.2)',
+    ps: 500, nm: 650, kg: 1570, top: 312, z100: 3.7, note: '3.4 s with PDK and Sport Chrono',
+    src: 'Porsche press data via Stuttcars', url: 'https://www.stuttcars.com/porsche-911-turbo-coupe-997-2-2010-2012/' },
+  { m: /porsche.*911 gt3 rs.*991\.1|porsche.*911 gt3 rs.*(2015|2016)/, name: '911 GT3 RS (991.1)',
+    ps: 500, nm: 460, kg: 1420, top: 310, z100: 3.3, z200: 10.9,
+    src: 'Porsche newsroom', url: 'https://newsroom.porsche.com/pdf/c0577fe9-914d-471a-9da1-4a5b3ed6fb20' },
+  { m: /porsche.*911 carrera s\b.*(997\.2|2009|2010|2011|2012)/, name: '911 Carrera S (997.2)',
+    ps: 385, nm: 420, kg: 1425, top: 302, z100: 4.7, note: '4.3 s with PDK and Sport Chrono',
+    src: 'Porsche 911 brochure (technical data)', url: 'https://www.manualsdir.com/manuals/177021/porsche-911.html?page=80' },
+  { m: /porsche.*911 carrera (4 )?gts.*997/, name: '911 Carrera GTS (997.2)',
+    ps: 408, nm: 420, top: 306, z100: 4.6, note: '4.4 s with PDK and Sport Chrono',
+    src: 'Porsche brochure via Stuttcars', url: 'https://www.stuttcars.com/wp-content/uploads/2021/05/911-997-GTS-2010-06-EN.pdf' },
+  { m: /porsche.*cayman gt4.*981|porsche.*cayman gt4.*(2015|2016)/, name: 'Cayman GT4 (981)',
+    ps: 385, nm: 420, kg: 1340, top: 295, z100: 4.4, z200: 14.5,
+    src: 'Porsche data via Stuttcars, ADAC', url: 'https://stuttcars.com/porsche-cayman-gt4-2015-2016/' },
+  { m: /audi.*r8.*v10 plus|audi.*r8 v10 plus/, name: 'R8 V10 plus (2nd gen)',
+    ps: 610, nm: 560, kg: 1555, top: 330, z100: 3.2, z200: 9.9,
+    src: 'Audi MediaCenter', url: 'https://www.audi-mediacenter.com/en/the-fastest-production-audi-ever-the-new-audi-r8-4421/at-a-glance-4424' },
+  { m: /audi.*r8\b(?!.*v10).*(gen 1|200[6-9]|2010|4\.2|v8)/, name: 'R8 4.2 FSI V8 (1st gen)',
+    ps: 420, nm: 430, kg: 1560, top: 301, z100: 4.6, z200: 14.9,
+    src: 'Audi MediaCenter, km77', url: 'https://www.audi-mediacenter.com/en/the-audi-r8-2621/at-a-glance-2663' },
+  { m: /abarth.*595.*turismo/, name: '595 Turismo (2016)',
+    ps: 165, nm: 230, kg: 1110, top: 218, z100: 7.3, note: '7.4 s with the automatic',
+    src: 'Abarth technical sheet (Stellantis)', url: 'https://www.media.stellantis.com/uploads/em/2016/ABARTH/Schde_tecniche/160607_Abarth_595_Technical-Specs_ENG.pdf' },
+];
+function specKey(c){ return [c.make, c.model, c.variant, c.model_year].filter(Boolean).join(' ').toLowerCase(); }
+/* the figures for a car: the owner's own (modified car) on top of the published ones */
+function specFor(c){
+  const k = specKey(c), base = SPECS.find(s => s.m.test(k)) || null;
+  const own = c.spec && typeof c.spec === 'object' ? c.spec : null;
+  if (!base && !own) return null;
+  return Object.assign({}, base || {}, own || {}, { own: !!own, factory: base });
+}
+if (typeof module !== 'undefined') module.exports = { SPECS, specFor, specKey };

@@ -106,6 +106,14 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 .grleg{display:flex;align-items:center;gap:8px;justify-content:center;font-size:12px;color:var(--mute);margin:8px 0 0}.grleg i{display:block;width:150px;height:6px;border-radius:3px;background:linear-gradient(90deg,#28d25a,#cfcfcf 50%,#ff2d2d)}.grleg i.spd{background:linear-gradient(90deg,#cfcfcf,#f5b324 50%,#ff2d2d)}
 .gdial img,.gdial svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .carpic{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px;background:#0f0f0f;display:block;margin-bottom:12px}
+.trump{margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:linear-gradient(180deg,#1d1d1d,#121212)}
+.trump .th{display:grid;grid-template-columns:1.3fr 1fr 1fr;padding:8px 12px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);border-bottom:1px solid var(--line)}
+.trump .tr{display:grid;grid-template-columns:1.3fr 1fr 1fr;padding:9px 12px;border-bottom:1px solid #222;align-items:baseline}
+.trump .tr:last-child{border-bottom:0}.trump .tr span{color:var(--mute);font-size:13px}
+.trump .tr b{font-variant-numeric:tabular-nums;font-size:17px}.trump .tr b.win{color:#5fd38a}.trump .tr b small{font-size:11px;color:var(--mute);font-weight:400}
+.trump .tf{padding:8px 12px;font-size:12px;color:var(--mute);border-top:1px solid var(--line)}
+.tchips{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--mute);margin-top:6px}.tchips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.runs{font-size:14px}.runs div{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #222}
 .crewg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .carph{width:100%;aspect-ratio:16/10;border-radius:10px;border:1px dashed #3a3a3a;display:grid;place-items:center;color:var(--mute);font-size:14px;margin-bottom:12px;background:#0f0f0f}
 @media (prefers-reduced-motion:no-preference){.rec-dot{animation:pulse 1.2s infinite}}
@@ -141,6 +149,7 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 <script src="gmeter.js"></script>
 <script src="offroad.js"></script>
 <script src="perf.js"></script>
+<script src="specs.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
@@ -1295,12 +1304,54 @@ function versionsFor(make, model){ const hit = Object.keys(VERSIONS).find(k => {
 const opts = list => list.map(v => `<option value="${esc(v)}"></option>`).join('');
 
 /* ---------- garage ---------- */
+/* ---------- Garage trump cards: the published factory figures next to your own best times ---------- */
+const SPEC_ROWS = [['ps', 'Power', 'PS', 0], ['nm', 'Torque', 'Nm', 0], ['kg', 'Weight', 'kg', 0], ['top', 'Top speed', 'km/h', 0]];
+const fmtS = v => v == null ? '–' : String(+(+v).toFixed(2));
+const sec = ms => (ms / 1000).toFixed(2);
+function trumpHtml(c, runs){
+  const f = specFor(c), fac = f?.factory || {}, own = c.spec || {}, best = {};
+  runs.forEach(r => { if (!best[r.kind] || r.ms < best[r.kind].ms) best[r.kind] = r; });
+  const yours = (k, u) => own[k] != null ? `<b>${esc(String(own[k]))}<small> ${u}</small></b>` : '<b style="color:#555">·</b>';
+  const time = (k, facS, approx) => { const b = best[k], win = b && facS != null && b.ms / 1000 <= facS;
+    return `<div class="tr"><span>${k.replace('-', '–')} km/h</span><b>${facS != null ? (approx ? '≈' : '') + fmtS(facS) + '<small> s</small>' : '–'}</b>
+      <b class="${win ? 'win' : ''}">${b ? sec(b.ms) + '<small> s' + (win ? ' ▲' : '') + '</small>' : '–'}</b></div>`; };
+  const z100 = fac.z100, z200 = fac.z200;
+  const hist = runs.slice().sort((a, b) => new Date(b.recorded_at) - new Date(a.recorded_at));
+  return `<div class="trump"><div class="th"><span>${esc(fac.name || 'Your figures')}</span><span>Factory</span><span>Yours</span></div>
+    ${SPEC_ROWS.map(([k, label, u]) => `<div class="tr"><span>${label}</span><b>${fac[k] != null ? fac[k] + `<small> ${u}</small>` : '–'}</b>${yours(k, u)}</div>`).join('')}
+    ${time('0-100', z100)}${time('100-200', z100 != null && z200 != null ? z200 - z100 : null, true)}${time('80-120', null)}
+    <div class="tf">${f?.factory ? `Factory figures: <a href="${esc(fac.url)}" target="_blank" rel="noopener">${esc(fac.src)}</a>${fac.note ? ' · ' + esc(fac.note) : ''}. ` : 'No published figures for this car in the app yet. '}${z200 != null ? '100–200 factory is worked out from their 0–200 and 0–100. ' : ''}Your times are from your own recorded drives; only you and the club admins see them.
+      <div class="row" style="margin-top:8px;gap:8px"><button class="sm ghost" data-spec="${esc(c.id)}">${c.spec ? 'Change your figures' : 'Modified? Add your figures'}</button>
+      ${hist.length ? `<button class="sm ghost" data-hist="${esc(c.id)}">History (${hist.length} run${hist.length > 1 ? 's' : ''})</button>` : ''}</div>
+      <div class="runs hidden" id="h-${esc(c.id)}" style="margin-top:8px">${hist.map(r => `<div><span>${esc(new Date(r.recorded_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }))}</span><span>${esc(r.kind.replace('-', '–'))} km/h</span><b>${sec(r.ms)} s</b></div>`).join('')}</div>
+      <form class="hidden" id="sf-${esc(c.id)}" style="margin-top:8px"><p class="mute" style="margin:0 0 4px">For a tuned or modified car. Leave a box empty to keep the factory figure. Your times are always measured against the factory ones.</p>
+        <div class="row" style="gap:8px">${[['ps', 'Power (PS)'], ['nm', 'Torque (Nm)'], ['kg', 'Weight (kg)'], ['top', 'Top speed (km/h)']].map(([k, l]) =>
+          `<div style="flex:1 1 120px"><label>${l}<input name="${k}" type="number" inputmode="decimal" step="any" min="0" value="${own[k] ?? ''}" placeholder="${fac[k] ?? ''}"></label></div>`).join('')}</div>
+        <div class="row" style="gap:8px;margin-top:8px"><button class="sm">Save</button>${c.spec ? '<button type="button" class="sm ghost" data-clear>Back to factory figures</button>' : ''}</div><p class="err"></p></form></div></div>`;
+}
+function crewChips(c){
+  const f = specFor(c); if (!f) return '';
+  return `<div class="tchips">${f.ps ? `<span><b>${f.ps}</b> PS</span>` : ''}${f.z100 ? `<span><b>${fmtS(f.z100)}</b> s 0–100</span>` : ''}${f.top ? `<span><b>${f.top}</b> km/h</span>` : ''}${f.own ? '<span>modified</span>' : ''}</div>`;
+}
+function bindTrumps(){
+  document.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => document.getElementById('h-' + b.dataset.hist).classList.toggle('hidden'));
+  document.querySelectorAll('[data-spec]').forEach(b => b.onclick = () => document.getElementById('sf-' + b.dataset.spec).classList.toggle('hidden'));
+  document.querySelectorAll('form[id^="sf-"]').forEach(fm => {
+    const id = fm.id.slice(3), save = async spec => { const { error } = await sb.from('cars').update({ spec }).eq('id', id);
+      if (error) return fm.querySelector('.err').textContent = error.message; garageView(); };
+    fm.onsubmit = e => { e.preventDefault(); const spec = {};
+      new FormData(fm).forEach((v, k) => { if (String(v).trim() !== '' && isFinite(+v) && +v > 0) spec[k] = +v; });
+      save(Object.keys(spec).length ? spec : null); };
+    const clr = fm.querySelector('[data-clear]'); if (clr) clr.onclick = () => save(null);
+  });
+}
 async function garageView(){
-  const [, crewRes] = await Promise.all([loadCars(),
+  const [, crewRes, runRes] = await Promise.all([loadCars(),
     sb.from('club_members').select('user_id').eq('club_id', S.club.id).in('role', ['member','admin']).then(async ({ data: ms }) => {
       const ids = (ms || []).map(m => m.user_id).filter(x => x !== S.user.id); if (!ids.length) return { data: [] };
-      return sb.from('cars').select('id,make,model,variant,model_year,nickname,photo_path, owner:profiles!cars_owner_id_fkey(display_name)').in('owner_id', ids).neq('owner_id', S.user.id).order('created_at'); })]);
-  const crew = crewRes?.data || [];
+      return sb.from('cars').select('id,make,model,variant,model_year,nickname,photo_path,spec, owner:profiles!cars_owner_id_fkey(display_name)').in('owner_id', ids).neq('owner_id', S.user.id).order('created_at'); }),
+    sb.from('performance_runs').select('kind,ms,car_id,recorded_at').eq('member_id', S.user.id).order('recorded_at', { ascending: false })]);
+  const crew = crewRes?.data || [], runs = runRes?.data || [];
   const open = !S.cars.length;
   $app.innerHTML = head() + `<div class="wrap"><h2>The ${esc(S.club.short_name)} garage</h2>
     <div class="row"><h3 class="rye" style="font-size:20px;margin:6px 0;color:var(--red2)">Your cars</h3><button class="sm sp ${open ? 'hidden' : ''}" id="addc">Add a car</button></div>
@@ -1310,7 +1361,7 @@ async function garageView(){
     <div class="mute">${esc([c.make, c.model, c.variant, c.model_year].filter(Boolean).join(' · '))}</div></div>
     <label class="sp"><span class="pill" style="cursor:pointer;padding:8px 14px">${c.photo_path ? 'Change photo' : 'Add photo'}</span>
       <input type="file" accept="image/*" id="f-${esc(c.id)}" data-car="${esc(c.id)}" data-old="${esc(c.photo_path || '')}" class="hidden"></label>
-    <button class="sm ghost" data-del="${esc(c.id)}">Remove</button></div><p class="err" id="pe-${esc(c.id)}"></p></div>`).join('')}
+    <button class="sm ghost" data-del="${esc(c.id)}">Remove</button></div><p class="err" id="pe-${esc(c.id)}"></p>${trumpHtml(c, runs.filter(r => r.car_id === c.id))}</div>`).join('')}
     <form class="card ${open ? '' : 'hidden'}" id="cf"><h3 class="rye" style="font-size:20px;margin:0">Add a car</h3>
       <label for="mks">Make</label><select id="mks" required><option value="">Choose a make</option>${Object.keys(MAKES).sort().map(m => `<option>${esc(m)}</option>`).join('')}<option value="__other">Other…</option></select>
       <input id="mk" class="hidden" placeholder="Type the make" style="margin-top:8px">
@@ -1325,7 +1376,7 @@ async function garageView(){
       ${c.photo_path ? `<img class="carpic" style="margin-bottom:8px" data-pic="${esc(c.photo_path)}" alt="${esc(carName(c))}">` : `<div class="carph" style="margin-bottom:8px;font-size:13px">No photo yet</div>`}
       <div style="font-weight:800;line-height:1.25">${esc(carName(c))}</div>
       <div class="mute" style="font-size:13px">${esc([c.nickname ? `${c.make} ${c.model}` : null, c.variant, c.model_year].filter(Boolean).join(' · '))}</div>
-      <div style="font-size:14px;margin-top:4px">${esc(c.owner?.display_name || '')}</div></div>`).join('')}</div>`
+      <div style="font-size:14px;margin-top:4px">${esc(c.owner?.display_name || '')}</div>${crewChips(c)}</div>`).join('')}</div>`
       : '<p class="mute">As the crew joins, their cars show up here.</p>'}</div>`;
   bindSignout();
   const addc = document.getElementById('addc'); if (addc) addc.onclick = () => { document.getElementById('cf').classList.remove('hidden'); addc.classList.add('hidden'); document.getElementById('mks').focus(); };
@@ -1337,7 +1388,7 @@ async function garageView(){
     const f = inp.files[0]; if (!f) return; const pe = document.getElementById('pe-' + inp.dataset.car); pe.textContent = 'Uploading photo…';
     const msg = await saveCarPhoto(inp.dataset.car, f, inp.dataset.old); if (msg) return pe.textContent = msg; garageView();
   });
-  showPics();
+  showPics(); bindTrumps();
   const $mks = document.getElementById('mks'), $mk = document.getElementById('mk'), $md = document.getElementById('md'), $vr = document.getElementById('vr');
   const makeNow = () => $mks.value === '__other' ? $mk.value.trim() : $mks.value;
   $mks.onchange = () => { const other = $mks.value === '__other'; $mk.classList.toggle('hidden', !other); $mk.required = other; if (other) $mk.focus();

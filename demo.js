@@ -26,6 +26,9 @@ window.MCDemo = (() => {
       { id: 'cc5', make: 'Audi', model: 'R8', variant: 'Gen 2', model_year: 2019, nickname: null, photo_path: null, owner: { display_name: 'Anton' } },
       { id: 'cc6', make: 'Porsche', model: 'Cayenne', variant: '958.1 S Diesel', model_year: 2014, nickname: null, photo_path: null, owner: { display_name: 'Low' } }
     ],
+    perfRuns: [{ kind: '0-100', ms: 4910, car_id: 'car-1', recorded_at: days(-3) }, { kind: '0-100', ms: 5240, car_id: 'car-1', recorded_at: days(-17) },
+      { kind: '100-200', ms: 11820, car_id: 'car-1', recorded_at: days(-17) }, { kind: '80-120', ms: 3640, car_id: 'car-1', recorded_at: days(-3) },
+      { kind: '0-100', ms: 9120, car_id: 'car-2', recorded_at: days(-9) }],
     myDrives: [
       { id: 'md1', started_at: at(-3, 8, 10), ended_at: at(-3, 9, 25), distance_m: 48200, max_speed_kmh: 104.3, rating: 5, notes: 'Perfect morning, flat sea, almost no traffic on Clarence Drive.', car_id: 'car-1', group_drive_id: 'd-last', log_path: 'demo/clarence.json', peak_brake_g: 0.48, peak_accel_g: 0.31, peak_corner_g: 0.55 },
       { id: 'md2', started_at: at(-17, 7, 40), ended_at: at(-17, 9, 5), distance_m: 61700, max_speed_kmh: 98.1, rating: 4, notes: 'Bainskloof with Sam. Roadworks near the top.', car_id: 'car-1', group_drive_id: null, log_path: 'demo/clarence.json' },
@@ -125,6 +128,7 @@ window.MCDemo = (() => {
       const row = st.payload;
       if (st.table === 'pass_suggestions' && st.op === 'insert') { toast('Demo: suggestion not sent'); return { data: null, error: null }; }
       if (st.table === 'cars' && st.op === 'insert') { const c = { id: 'car-' + Date.now(), owner_id: ME, photo_path: null, ...row }; data.cars.push(c); toast('Demo: your car shows here, nothing is saved'); return { data: st.single ? c : [c], error: null }; }
+      if (st.table === 'cars' && st.op === 'update') { const c = data.cars.find(c => c.id === st.filters.id); if (c) Object.assign(c, row); toast('Demo: your figures show here, nothing is saved'); return { data: null, error: null }; }
       if (st.table === 'cars' && st.op === 'delete') { data.cars = data.cars.filter(c => c.id !== st.filters.id); return { data: null, error: null }; }
       if (st.table === 'group_drive_rsvps') {
         const g = data.drives.find(d => d.id === row.group_drive_id);
@@ -141,6 +145,7 @@ window.MCDemo = (() => {
       case 'club_members': return st.filters.user_id ? { data: [{ club_id: CLUB.id, role: 'member', clubs: CLUB }], error: null }
         : { data: data.crewCars.map((c, i) => ({ user_id: 'u' + i })), error: null };
       case 'cars': return { data: st.neq ? data.crewCars : data.cars, error: null };
+      case 'performance_runs': return { data: data.perfRuns.filter(r => !st.filters.drive_id), error: null };
       case 'segments': return { data: data.segments, error: null };
       case 'pass_suggestions': { const tr = TRACK.slice(10, 70), sa = tr[0], fi = tr[tr.length - 1];
         return { data: [{ id: 'ps1', club_id: CLUB.id, member_id: ME, segment_id: null, name: 'Franschhoek Pass', region: 'Franschhoek (R45)', from_place: 'Franschhoek', to_place: 'Villiersdorp',
