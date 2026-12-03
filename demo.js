@@ -123,6 +123,20 @@ window.MCDemo = (() => {
     data.drives.forEach(d => { if (d.id === 'd-next') d.starts_at = sun(0, 7, 30); if (d.id === 'd-last') d.starts_at = sun(-1, 8); });
   }
 
+  /* Team WLF: iLamuna race weekends and a practice day, the team's race car shared in the Garage */
+  if (CLUB.slug === 'team-wlf') {
+    const rs = (n, s) => ({ member_id: n === 'You (demo)' ? ME : 'w-' + n, status: s, car_id: 'car-wlf', profiles: { display_name: n }, cars: { make: 'BMW', model: '325i', nickname: 'The Lemon' } });
+    data.cars.push({ id: 'car-wlf', owner_id: 'w-Byron', make: 'BMW', model: '325i', variant: 'E36', model_year: 1994, nickname: 'The Lemon', photo_path: null, team_club_id: 'c-wlf' });
+    const base = { organiser: { display_name: 'Johan Greeff' }, group_drive_segments: [], group_drive_awards: [], route_type: 'road', organiser_id: ME };
+    data.drives.unshift(
+      { ...base, id: 'r-24', title: '24 Hours of iLamuna, Red Star', event_type: 'race', race_hours: 24, date_tbc: true, track_id: 'tk-red', meet_point: 'Red Star Raceway',
+        starts_at: '2027-10-30T12:00:00Z', description: 'iLamuna Endurance Series, 24-hour race. 2027 date not announced yet; the 2026 race was 30 October to 1 November.',
+        group_drive_rsvps: [rs('You (demo)', 'going'), rs('Byron', 'going'), rs('Ian', 'going'), rs('Pieter', 'going')],
+        stints: [['Byron', 120], ['Ian', 120], ['You (demo)', 120], ['Pieter', 120], ['Byron', 120], ['Ian', 120], ['You (demo)', 120], ['Pieter', 120], ['Byron', 120], ['Ian', 120], ['You (demo)', 120], ['Pieter', 120]].map(([name, min]) => ({ name, min })) },
+      { ...base, id: 'r-prac', title: 'Practice at Red Star Raceway', event_type: 'practice', track_id: 'tk-red', meet_point: 'Red Star Raceway', starts_at: days(9),
+        description: 'Open track day. Shake-down for the new brake pads.', group_drive_rsvps: [rs('Byron', 'going'), rs('Ian', 'maybe')] });
+  }
+
   /* a rough sample route: Gordon's Bay along Clarence Drive to Kleinmond */
   const TRACK = [[-34.158,18.866],[-34.168,18.861],[-34.181,18.852],[-34.195,18.842],[-34.208,18.836],[-34.222,18.829],[-34.238,18.823],[-34.252,18.822],[-34.266,18.818],[-34.281,18.815],[-34.298,18.817],[-34.312,18.826],[-34.328,18.835],[-34.343,18.852],[-34.352,18.880],[-34.358,18.910],[-34.356,18.945],[-34.350,18.980],[-34.342,19.010],[-34.338,19.030]];
   let toastT;
@@ -140,6 +154,7 @@ window.MCDemo = (() => {
       if (st.table === 'pass_suggestions' && st.op === 'insert') { toast('Demo: suggestion not sent'); return { data: null, error: null }; }
       if (st.table === 'cars' && st.op === 'insert') { const c = { id: 'car-' + Date.now(), owner_id: ME, photo_path: null, ...row }; data.cars.push(c); toast('Demo: your car shows here, nothing is saved'); return { data: st.single ? c : [c], error: null }; }
       if (st.table === 'cars' && st.op === 'update') { const c = data.cars.find(c => c.id === st.filters.id); if (c) Object.assign(c, row); toast('Demo: your figures show here, nothing is saved'); return { data: null, error: null }; }
+      if (st.table === 'group_drives' && st.op === 'update') { const g = data.drives.find(d => d.id === st.filters.id); if (g) Object.assign(g, row); toast('Demo: shown here, nothing is saved'); return { data: null, error: null }; }
       if (st.table === 'cars' && st.op === 'delete') { data.cars = data.cars.filter(c => c.id !== st.filters.id); return { data: null, error: null }; }
       if (st.table === 'group_drive_rsvps') {
         const g = data.drives.find(d => d.id === row.group_drive_id);
@@ -168,7 +183,8 @@ window.MCDemo = (() => {
           track: tr, profiles: { display_name: 'Low' }, segments: null }], error: null }; }
       case 'my_segment_bests': return { data: data.bests, error: null };
       case 'segment_efforts': return { data: data.runs[st.filters.segment_id] || [], error: null };
-      case 'group_drives': return st.single && st.filters.id ? { data: data.drives.find(g => g.id === st.filters.id) || null, error: null } : { data: data.drives, error: null };
+      case 'group_drives': return st.single && st.filters.id ? { data: data.drives.find(g => g.id === st.filters.id) || null, error: null }
+        : { data: st.inn && st.inn[0] === 'event_type' ? data.drives.filter(g => st.inn[1].includes(g.event_type || 'drive')).sort((a, b) => a.starts_at.localeCompare(b.starts_at)) : data.drives, error: null };
       case 'drives': { const rows = data.myDrives.map(x => ({ ...x, group_drives: x.group_drive_id ? { title: data.drives.find(g => g.id === x.group_drive_id)?.title } : null }));
         return st.filters.id ? { data: rows.find(x => x.id === st.filters.id) || null, error: null } : { data: rows, error: null }; }
       default: return { data: [], error: null };

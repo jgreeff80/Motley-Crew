@@ -382,17 +382,41 @@ function pendingView(){
 /* ---------- tracks: circuits shared by every club; laps timed from your recorded drives ---------- */
 const fmtKm = m => m ? (m / 1000).toFixed(m % 1000 ? 3 : 1).replace(/0+$/, '').replace(/\.$/, '') + ' km' : '';
 async function tracksView(){
-  $app.innerHTML = head() + `<div class="wrap"><h2>The tracks</h2><p class="mute">Record a drive while you're on track and your laps are timed by themselves: phone in a fixed mount, app open, screen on. Each track has a crew leaderboard of best laps.</p><div id="tl"><p class="empty">Loading…</p></div></div>`;
+  $app.innerHTML = head() + `<div class="wrap"><h2>The tracks</h2><p class="mute">Record a drive while you're on track and your laps are timed by themselves: phone in a fixed mount, app open, screen on. Each track has a crew leaderboard of best laps.</p><div id="tu"></div><h3 class="rye" style="font-size:20px;margin:18px 0 6px;color:var(--red2)">The circuits</h3><div id="tl"><p class="empty">Loading…</p></div></div>`;
   bindSignout();
   const [{ data: trs }, { data: mine }] = await Promise.all([sb.from('tracks').select('*').order('name'),
     sb.from('lap_times').select('track_id,lap_ms,recorded_at').eq('member_id', S.user.id)]);
   const lbs = await Promise.all((trs || []).map(t => sb.rpc('club_track_leaderboard', { p_track: t.id, p_club: S.club.id }).then(x => x.data || [])));
+  const { data: evs } = await sb.from('group_drives').select('id,title,starts_at,event_type,race_hours,date_tbc,track_id,group_drive_rsvps(status)').eq('club_id', S.club.id)
+    .in('event_type', ['race', 'practice']).gte('starts_at', new Date(Date.now() - 864e5).toISOString()).order('starts_at');
+  const tname = id => (trs || []).find(t => t.id === id)?.name || '';
+  document.getElementById('tu').innerHTML = `<div class="row"><h3 class="rye" style="font-size:20px;margin:6px 0;color:var(--red2)">Coming up</h3><button class="sm sp" id="prac">Schedule practice</button></div>
+    ${(evs || []).length ? evs.map(g => `<a href="#drive-${esc(g.id)}" class="card" style="display:block;text-decoration:none;color:inherit"><div class="row"><b>${esc(g.title)}</b><span class="sp">${evtPill(g)}</span></div>
+      <div class="mute">${whenText(g)}${g.track_id && !g.title.includes(tname(g.track_id).split(' ')[0]) ? ' · ' + esc(tname(g.track_id)) : ''} · ${g.group_drive_rsvps.filter(r => r.status === 'going').length} going</div></a>`).join('')
+      : '<p class="mute">No races or practice sessions booked yet.</p>'}<div id="pf"></div>`;
+  document.getElementById('prac').onclick = () => practiceForm(trs || []);
   document.getElementById('tl').innerHTML = (trs || []).map((t, i) => { const ls = (mine || []).filter(l => l.track_id === t.id), best = ls.length ? Math.min(...ls.map(l => l.lap_ms)) : null,
       me = lbs[i].find(r => r.is_me), days = new Set(ls.map(l => l.recorded_at.slice(0, 10))).size;
     return `<a href="#track-${esc(t.id)}" class="card" style="display:block;text-decoration:none;color:inherit">
       <div class="row"><div><div style="font-weight:800;font-size:18px">${esc(t.name)}</div><div class="mute">${esc([t.region, fmtKm(t.length_m), t.direction].filter(Boolean).join(' · '))}</div></div>
         <div class="sp mid">${best != null ? fmtMs(best) : '–'}</div></div>
       <div class="mute" style="margin-top:6px">${ls.length ? `${ls.length} lap${ls.length > 1 ? 's' : ''} over ${days} day${days > 1 ? 's' : ''}` : 'No laps yet'}${me ? ` · P${me.pos} of ${lbs[i].length} in ${esc(theClub())}` : lbs[i].length ? ` · ${lbs[i].length} in the crew have laps` : ''}</div></a>`; }).join('') || '<p class="empty">No tracks yet.</p>';
+}
+function practiceForm(trs){
+  const el = document.getElementById('pf'); if (!el) return;
+  const d = new Date(Date.now() + 7 * 864e5); d.setHours(9, 0, 0, 0);
+  const local = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  el.innerHTML = `<form class="card" id="pfm"><h3 style="margin-top:0">Schedule a practice session</h3>
+    <label for="pt">Track</label><select id="pt" required>${trs.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select>
+    <label for="pw">When</label><input id="pw" type="datetime-local" required value="${local}">
+    <label for="pn">Notes (optional)</label><input id="pn" maxlength="200" placeholder="Open track day, R650 a driver, book on the circuit's site">
+    <p class="err" id="pe"></p><button style="width:100%">Add it for the team</button></form>`;
+  document.getElementById('pfm').onsubmit = async e => { e.preventDefault(); const t = trs.find(x => x.id === pt.value), btn = e.submitter; btn.disabled = true;
+    const { data, error } = await sb.from('group_drives').insert({ club_id: S.club.id, organiser_id: S.user.id, event_type: 'practice', track_id: t.id, title: 'Practice at ' + t.name,
+      meet_point: t.name, starts_at: new Date(pw.value).toISOString(), description: pn.value.trim() || null, route_type: 'road' }).select('id').single();
+    if (error) { btn.disabled = false; return pe.textContent = error.message; }
+    if (S.cars[0]) await sb.from('group_drive_rsvps').upsert({ group_drive_id: data.id, member_id: S.user.id, status: 'going', car_id: S.cars[0].id, updated_at: new Date().toISOString() });
+    location.hash = 'drive-' + data.id; };
 }
 async function trackView(id){
   $app.innerHTML = head() + `<div class="wrap"><p><a href="#tracks">← Tracks</a></p><div id="tv"><p class="empty">Loading…</p></div></div>`;
@@ -746,6 +770,51 @@ function trailBlock(g){
 }
 const typePill = g => g.route_type && g.route_type !== 'road' ? `<span class="pill">${g.route_type === '4x4' ? '4x4' : 'Gravel'}${g.trail?.grade ? ' · grade ' + g.trail.grade : ''}</span>` : '';
 const TROPHY = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>';
+/* races and track practice sessions are group drives with an event_type */
+const EVT = g => g.event_type || 'drive';
+const evtPill = g => EVT(g) === 'race' ? `<span class="pill red">Race${g.race_hours ? ' · ' + (+g.race_hours) + ' h' : ''}</span>` : EVT(g) === 'practice' ? '<span class="pill">Track practice</span>' : '';
+const whenText = g => g.date_tbc ? `Date to be confirmed (about ${new Date(g.starts_at).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })})` : fmtDate(g.starts_at);
+const hm = m => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+function stintBlock(g, going, canEdit){
+  if (EVT(g) !== 'race') return '';
+  const st = Array.isArray(g.stints) ? g.stints : [], start = new Date(g.starts_at).getTime(), total = (+g.race_hours || 0) * 60;
+  let t = 0; const rows = st.map(x => { const a = t; t += +x.min || 0; return { ...x, a, b: t }; });
+  const el = (Date.now() - start) / 60000, on = el >= 0 && el < (total || t), cur = on ? rows.findIndex(r => el >= r.a && el < r.b) : -1;
+  const at = m => g.date_tbc ? '+' + hm(m) : new Date(start + m * 60000).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit', ...(total > 720 ? { weekday: 'short' } : {}) });
+  const per = {}; rows.forEach(r => per[r.name] = (per[r.name] || 0) + (+r.min || 0));
+  const gap = total ? total - t : 0;
+  return `<h3 class="rye" style="font-size:20px;margin:16px 0 6px;color:var(--red2)">Stint plan</h3>
+    ${cur >= 0 ? `<div class="card" style="background:#0f0f0f;margin:0 0 8px"><b>Now driving: ${esc(rows[cur].name)}</b><div class="mute">${rows[cur + 1] ? `Change to ${esc(rows[cur + 1].name)} in ${hm(rows[cur].b - el)}` : `Last stint, ${hm((total || t) - el)} to go`}</div></div>` : ''}
+    ${rows.length ? `<div class="runs">${rows.map((r, i) => `<div style="${i === cur ? 'color:#5fd38a;font-weight:700' : ''}"><span>${i + 1}. ${esc(r.name)}</span><span class="mute">${at(r.a)} to ${at(r.b)}</span><b>${hm(+r.min || 0)}</b></div>`).join('')}</div>
+      <p class="mute" style="font-size:13px;margin:6px 0">${Object.entries(per).map(([n, m]) => `${esc(n)} ${hm(m)}`).join(' · ')}${total ? ` · ${gap > 0 ? `${hm(gap)} still to fill` : gap < 0 ? `${hm(-gap)} longer than the race` : 'covers the whole race'}` : ''}</p>`
+      : '<p class="mute">No stints planned yet.</p>'}
+    ${canEdit ? `<button class="sm ghost" data-stint="${esc(g.id)}">${rows.length ? 'Change the stints' : 'Plan the stints'}</button><div id="se-${esc(g.id)}"></div>` : ''}`;
+}
+function stintEditor(g, going){
+  const box = document.getElementById('se-' + g.id); if (!box) return;
+  const names = [...new Set(going.map(r => r.profiles?.display_name).filter(Boolean))];
+  if (!names.length) return box.innerHTML = '<p class="mute">Drivers tap “I’m in” first; then you can plan who drives when.</p>';
+  let rows = (Array.isArray(g.stints) ? g.stints : []).map(x => ({ name: x.name, min: +x.min || 60 }));
+  const total = (+g.race_hours || 0) * 60;
+  const draw = () => { box.innerHTML = `<div class="card" style="background:#0f0f0f;margin-top:8px">
+      <div class="row" style="gap:8px;align-items:end"><div style="flex:1"><label>Stint length (min)<input id="sl-${esc(g.id)}" type="number" min="10" max="300" value="${rows[0]?.min || 60}"></label></div>
+        <button class="sm ghost" id="sf-${esc(g.id)}" type="button">Fill the race evenly</button></div>
+      ${rows.map((r, i) => `<div class="row" style="gap:6px;margin-top:6px"><span class="mute" style="width:22px">${i + 1}.</span>
+        <select data-sn="${i}" style="flex:1;min-height:40px;padding:6px">${names.concat(names.includes(r.name) ? [] : [r.name]).map(n => `<option ${n === r.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        <input data-sm="${i}" type="number" min="5" max="600" value="${r.min}" style="width:80px"><button class="sm ghost" data-sx="${i}" type="button" aria-label="Remove stint">✕</button></div>`).join('')}
+      <div class="row" style="gap:8px;margin-top:10px"><button class="sm ghost" id="sa-${esc(g.id)}" type="button">Add a stint</button><button class="sm" id="ss-${esc(g.id)}" type="button">Save the plan</button></div><p class="err" id="sr-${esc(g.id)}"></p></div>`;
+    box.querySelectorAll('[data-sn]').forEach(e => e.onchange = () => rows[+e.dataset.sn].name = e.value);
+    box.querySelectorAll('[data-sm]').forEach(e => e.onchange = () => rows[+e.dataset.sm].min = Math.max(5, +e.value || 0));
+    box.querySelectorAll('[data-sx]').forEach(e => e.onclick = () => { rows.splice(+e.dataset.sx, 1); draw(); });
+    document.getElementById('sa-' + g.id).onclick = () => { rows.push({ name: names[rows.length % names.length], min: +document.getElementById('sl-' + g.id).value || 60 }); draw(); };
+    document.getElementById('sf-' + g.id).onclick = () => { const L = Math.max(10, +document.getElementById('sl-' + g.id).value || 60), T = total || L * names.length;
+      rows = []; let t = 0, i = 0; while (t < T - 0.5) { const m = Math.min(L, T - t); rows.push({ name: names[i++ % names.length], min: m }); t += m; } draw(); };
+    document.getElementById('ss-' + g.id).onclick = async () => {
+      const { error } = await sb.from('group_drives').update({ stints: rows.map(r => ({ name: r.name, min: r.min })) }).eq('id', g.id);
+      if (error) return document.getElementById('sr-' + g.id).textContent = error.message; drivesView(g.id); };
+  };
+  draw();
+}
 const who = r => (r.profiles?.display_name || '') + (r.cars ? ` (${carName(r.cars)})` : '');
 const driveLink = id => location.origin + location.pathname + '#drive-' + id;
 
@@ -773,17 +842,17 @@ async function drivesView(focus){
           ? `<h3 class="rye" style="font-size:20px;margin:16px 0 6px;color:var(--red2)">The awards</h3>${awardsFor(g).filter(a => won[a.k]).map(a => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span style="color:var(--red2)">${TROPHY}</span><div><div style="font-weight:600">${esc(a.t)}</div><div class="mute">${esc(a.d)}</div></div><div class="sp" style="text-align:right"><div style="font-weight:800">${esc(won[a.k].winner_name)}</div><div class="mute">${esc(won[a.k].car || '')}</div></div></div>${won[a.k].note ? `<p class="mute" style="margin:0 0 6px 34px">“${esc(won[a.k].note)}”</p>` : ''}`).join('')}`
           : `<p class="mute">Awards coming soon.</p>`) + (admin ? `<button class="sm ghost" data-aw="${esc(g.id)}" style="margin-top:8px">${g.group_drive_awards.length ? 'Edit awards' : 'Announce awards'}</button>` : '')
       : `<p class="mute" style="margin-top:10px">Up for grabs: ${awardsFor(g).map(a => esc(a.t)).join(' · ')}. Announced here after the drive. No times or speeds are shown.</p>`;
-    return `<div class="card" id="drive-${esc(g.id)}"><div class="row"><span class="pill ${past?'':'red'}">${past?'Done':'Coming up'}</span><span class="mute">${fmtDate(g.starts_at)}</span></div>
-      <h2 style="margin:10px 0 4px">${esc(g.title)} ${typePill(g)}</h2>${liveBlock(g, past)}${trailBlock(g)}
+    return `<div class="card" id="drive-${esc(g.id)}"><div class="row"><span class="pill ${past?'':'red'}">${past?'Done':'Coming up'}</span><span class="mute">${whenText(g)}</span></div>
+      <h2 style="margin:10px 0 4px">${esc(g.title)} ${typePill(g)} ${evtPill(g)}</h2>${liveBlock(g, past)}${trailBlock(g)}
       ${g.meet_point ? `<p><b>Meet:</b> ${esc(g.meet_point)}</p>` : ''}${passes.length ? `<p><b>Passes:</b> ${esc(passes.join(', '))}</p>` : ''}
       ${g.description ? `<p class="mute" style="white-space:pre-line">${esc(g.description)}</p>` : ''}
       ${g.route_url ? `<p><a class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="${esc(g.route_url)}">Open route in Google Maps</a></p>` : ''}
-      <p class="mute">${past ? 'Drove' : 'Going'} (${going.length}): ${esc(going.map(who).join(', ') || 'nobody yet')}${!past && maybe.length ? ` · Maybe: ${esc(maybe.map(who).join(', '))}` : ''}</p>${admin ? `<p style="margin:0 0 8px"><button class="sm ghost" data-again="${esc(g.id)}">Plan this route again</button></p>` : ''}
+      <p class="mute">${past ? 'Drove' : 'Going'} (${going.length}): ${esc(going.map(who).join(', ') || 'nobody yet')}${!past && maybe.length ? ` · Maybe: ${esc(maybe.map(who).join(', '))}` : ''}</p>${stintBlock(g, going, admin || g.organiser_id === S.user.id)}${admin && EVT(g) === 'drive' ? `<p style="margin:0 0 8px"><button class="sm ghost" data-again="${esc(g.id)}">Plan this route again</button></p>` : ''}
       ${!past && (myR === 'going' || myR === 'maybe') && S.cars.length > 1 ? `<div class="row" style="margin:4px 0 8px"><label for="rc-${esc(g.id)}" style="margin:0">Your car</label>
         <select id="rc-${esc(g.id)}" data-rc="${esc(g.id)}" data-st="${esc(myR)}" style="flex:1;min-height:40px;padding:8px">${S.cars.map(c => `<option value="${esc(c.id)}" ${c.id === myCar ? 'selected' : ''}>${esc(carName(c))}</option>`).join('')}</select></div>` : ''}
       ${past ? '' : `<div class="seg">${['going','maybe','not_going'].map(s => `<button class="sm ${myR===s?'on':'ghost'}" data-g="${esc(g.id)}" data-s="${s}">${{going:'I’m in',maybe:'Maybe',not_going:'Can’t make it'}[s]}</button>`).join('')}</div>
-        <p style="margin-top:10px"><a class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`🏁 ${g.title}\n${fmtDate(g.starts_at)}${g.meet_point ? '\nMeet: ' + g.meet_point : ''}\n\nTap to say if you're in:\n${driveLink(g.id)}`)}">Share to WhatsApp</a></p>`}
-      ${awardsBlock}
+        <p style="margin-top:10px"><a class="pill" style="padding:8px 14px;text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`🏁 ${g.title}\n${whenText(g)}${g.meet_point ? '\nMeet: ' + g.meet_point : ''}\n\nTap to say if you're in:\n${driveLink(g.id)}`)}">Share to WhatsApp</a></p>`}
+      ${EVT(g) === 'drive' ? awardsBlock : ''}${EVT(g) === 'practice' && (admin || g.organiser_id === S.user.id) ? `<button class="sm ghost" data-delp="${esc(g.id)}" style="margin-top:8px">Cancel this session</button>` : ''}
     </div>`; };
   document.getElementById('gl').innerHTML = (up.length || done.length)
     ? (up.length ? up.map(card).join('') : '<p class="empty">No drives coming up. Plan the next one.</p>') + (done.length ? `<h2>Past drives</h2>${done.map(card).join('')}` : '')
@@ -802,6 +871,9 @@ async function drivesView(focus){
     card.querySelectorAll('[data-pc]').forEach(p => p.onclick = () => { p.disabled = true; rsvp(gid, st, p.dataset.pc); });
   });
   document.querySelectorAll('[data-rc]').forEach(sel => sel.onchange = () => rsvp(sel.dataset.rc, sel.dataset.st, sel.value));
+  document.querySelectorAll('[data-stint]').forEach(b => b.onclick = () => { const g = list.find(x => x.id === b.dataset.stint); stintEditor(g, g.group_drive_rsvps.filter(r => r.status === 'going')); });
+  document.querySelectorAll('[data-delp]').forEach(b => b.onclick = async () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to cancel it'; return; }
+    await sb.from('group_drives').delete().eq('id', b.dataset.delp); drivesView(); });
   document.querySelectorAll('[data-aw]').forEach(b => b.onclick = () => awardsForm(list.find(g => g.id === b.dataset.aw)));
   document.querySelectorAll('[data-again]').forEach(b => b.onclick = () => planDrive(b.dataset.again));
   document.querySelectorAll('[data-live]').forEach(b => b.onclick = () => { location.hash = 'live-' + b.dataset.live; });
@@ -1468,19 +1540,25 @@ async function garageView(){
   const [, crewRes, runRes] = await Promise.all([loadCars(),
     sb.from('club_members').select('user_id').eq('club_id', S.club.id).in('role', ['member','admin']).then(async ({ data: ms }) => {
       const ids = (ms || []).map(m => m.user_id).filter(x => x !== S.user.id); if (!ids.length) return { data: [] };
-      return sb.from('cars').select('id,make,model,variant,model_year,nickname,photo_path,spec, owner:profiles!cars_owner_id_fkey(display_name)').in('owner_id', ids).neq('owner_id', S.user.id).order('created_at'); }),
+      return sb.from('cars').select('id,make,model,variant,model_year,nickname,photo_path,spec,team_club_id, owner:profiles!cars_owner_id_fkey(display_name)').in('owner_id', ids).neq('owner_id', S.user.id).order('created_at'); }),
     sb.from('performance_runs').select('kind,ms,car_id,recorded_at').eq('member_id', S.user.id).order('recorded_at', { ascending: false })]);
   const crew = crewRes?.data || [], runs = runRes?.data || [];
-  const open = !S.cars.length;
+  const mineC = S.cars.filter(c => c.owner_id === S.user.id), teamC = S.cars.filter(c => c.owner_id !== S.user.id);
+  const open = !mineC.length;
   $app.innerHTML = head() + `<div class="wrap"><h2>${esc(theClub(true))} garage</h2>
     <div class="row"><h3 class="rye" style="font-size:20px;margin:6px 0;color:var(--red2)">Your cars</h3><button class="sm sp ${open ? 'hidden' : ''}" id="addc">Add a car</button></div>
-    ${S.cars.length ? '' : '<div class="card"><b>Welcome to the crew.</b> Add your car so the crew can see what you drive.</div>'}${S.cars.map(c => `<div class="card">
+    ${mineC.length ? '' : '<div class="card"><b>Welcome to the crew.</b> Add your car so the crew can see what you drive.</div>'}${mineC.map(c => `<div class="card">
     ${c.photo_path ? `<img class="carpic" data-pic="${esc(c.photo_path)}" alt="${esc(carName(c))}">` : `<label class="carph" for="f-${esc(c.id)}">Add a photo of your car</label>`}
     <div class="row"><div><div style="font-weight:800;font-size:18px">${esc(carName(c))}</div>
     <div class="mute">${esc([c.make, c.model, c.variant, c.model_year].filter(Boolean).join(' · '))}</div></div>
     <label class="sp"><span class="pill" style="cursor:pointer;padding:8px 14px">${c.photo_path ? 'Change photo' : 'Add photo'}</span>
       <input type="file" accept="image/*" id="f-${esc(c.id)}" data-car="${esc(c.id)}" data-old="${esc(c.photo_path || '')}" class="hidden"></label>
-    <button class="sm ghost" data-del="${esc(c.id)}">Remove</button></div><p class="err" id="pe-${esc(c.id)}"></p>${trumpHtml(c, runs.filter(r => r.car_id === c.id))}</div>`).join('')}
+    <button class="sm ghost" data-del="${esc(c.id)}">Remove</button></div><p class="err" id="pe-${esc(c.id)}"></p>
+    ${hasTracks() ? `<div class="row" style="margin:4px 0 0;gap:8px"><button class="sm ${c.team_club_id === S.club.id ? '' : 'ghost'}" data-team="${esc(c.id)}" title="A team car can be entered in races and recorded in by any driver in the club">${c.team_club_id === S.club.id ? 'Team car ✓' : 'Share as a team car'}</button>
+      ${c.team_club_id === S.club.id ? `<span class="mute" style="font-size:13px">Any driver in ${esc(theClub())} can enter it in a race and record in it.</span>` : ''}</div>` : ''}
+    ${trumpHtml(c, runs.filter(r => r.car_id === c.id))}</div>`).join('')}
+    ${teamC.length ? `<h3 class="rye" style="font-size:20px;margin:24px 0 6px;color:var(--red2)">Team cars</h3>${teamC.map(c => `<div class="card"><div style="font-weight:800;font-size:18px">${esc(carName(c))} <span class="pill">Team car</span></div>
+      <div class="mute">${esc([c.make, c.model, c.variant, c.model_year].filter(Boolean).join(' · '))}</div><p class="mute" style="font-size:13px;margin:6px 0 0">You can enter it in races and record drives in it. Its owner looks after its details.</p></div>`).join('')}` : ''}
     <form class="card ${open ? '' : 'hidden'}" id="cf"><h3 class="rye" style="font-size:20px;margin:0">Add a car</h3>
       <label for="mks">Make</label><select id="mks" required><option value="">Choose a make</option>${Object.keys(MAKES).sort().map(m => `<option>${esc(m)}</option>`).join('')}<option value="__other">Other…</option></select>
       <input id="mk" class="hidden" placeholder="Type the make" style="margin-top:8px">
@@ -1493,7 +1571,7 @@ async function garageView(){
     <h3 class="rye" style="font-size:20px;margin:28px 0 6px;color:var(--red2)">The crew’s cars${crew.length ? ` (${crew.length})` : ''}</h3>
     ${crew.length ? `<div class="crewg">${crew.map(c => `<div class="card" style="margin:0;padding:10px">
       ${c.photo_path ? `<img class="carpic" style="margin-bottom:8px" data-pic="${esc(c.photo_path)}" alt="${esc(carName(c))}">` : `<div class="carph" style="margin-bottom:8px;font-size:13px">No photo yet</div>`}
-      <div style="font-weight:800;line-height:1.25">${esc(carName(c))}</div>
+      <div style="font-weight:800;line-height:1.25">${esc(carName(c))}${c.team_club_id === S.club.id ? ' <span class="pill">Team car</span>' : ''}</div>
       <div class="mute" style="font-size:13px">${esc([c.nickname ? `${c.make} ${c.model}` : null, c.variant, c.model_year].filter(Boolean).join(' · '))}</div>
       <div style="font-size:14px;margin-top:4px">${esc(c.owner?.display_name || '')}</div>${crewChips(c)}</div>`).join('')}</div>`
       : '<p class="mute">As the crew joins, their cars show up here.</p>'}</div>`;
@@ -1508,6 +1586,8 @@ async function garageView(){
     const msg = await saveCarPhoto(inp.dataset.car, f, inp.dataset.old); if (msg) return pe.textContent = msg; garageView();
   });
   showPics(); bindTrumps();
+  document.querySelectorAll('[data-team]').forEach(b => b.onclick = async () => { const c = mineC.find(x => x.id === b.dataset.team); b.disabled = true;
+    await sb.from('cars').update({ team_club_id: c.team_club_id === S.club.id ? null : S.club.id }).eq('id', c.id); garageView(); });
   const $mks = document.getElementById('mks'), $mk = document.getElementById('mk'), $md = document.getElementById('md'), $vr = document.getElementById('vr');
   const makeNow = () => $mks.value === '__other' ? $mk.value.trim() : $mks.value;
   $mks.onchange = () => { const other = $mks.value === '__other'; $mk.classList.toggle('hidden', !other); $mk.required = other; if (other) $mk.focus();
@@ -1551,7 +1631,9 @@ async function showPics(){
   const url = Object.fromEntries((data || []).map(d => [d.path, d.signedUrl]));
   els.forEach(e => { if (url[e.dataset.pic]) e.src = url[e.dataset.pic]; });
 }
-async function loadCars(){ const { data } = await sb.from('cars').select('*').eq('owner_id', S.user.id).order('created_at'); S.cars = data || []; }
+async function loadCars(){   /* your own cars, plus the club's team cars (shared by a member) so any team driver can enter and record them */
+  const q = sb.from('cars').select('*').order('created_at');
+  const { data } = await (S.club?.id ? q.or(`owner_id.eq.${S.user.id},team_club_id.eq.${S.club.id}`) : q.eq('owner_id', S.user.id)); S.cars = data || []; }
 
 /* ---------- crew (admins) ---------- */
 const setRole = (uid, role) => sb.from('club_members').update({ role }).eq('club_id', S.club.id).eq('user_id', uid);
