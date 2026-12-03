@@ -194,6 +194,9 @@ window.MCDemo = (() => {
       { ...data.myDrives[0], notes: 'Hekpoort with the crew. Clear road over the top.', group_drive_id: 'd-last' },
       { ...data.myDrives[1], notes: 'Early run out to the Cradle on my own.' },
       { ...data.myDrives[2], notes: null }];
+    /* your 911's runs: the latest launch beats Porsche's 4.7 s */
+    data.perfRuns = [{ kind: '0-100', ms: 4620, car_id: 'car-1', recorded_at: days(-3) }, { kind: '0-100', ms: 4910, car_id: 'car-1', recorded_at: days(-17) },
+      { kind: '100-200', ms: 11640, car_id: 'car-1', recorded_at: days(-3) }, { kind: '80-120', ms: 3480, car_id: 'car-1', recorded_at: days(-3) }];
     data.liveCrew = [['Ian', 'GT-R', 0, 0], ['Byron', 'Golf GTI', 1, 0], ['Thabo', 'GR Yaris', 2, 0], ['You (demo)', '911 Carrera S', 3, 0, true], ['Pieter', 'M3', 7, 190]];
     data.suggestion = { name: 'Olifantsnek Pass', region: 'Hartbeespoort (R24)', from_place: 'Hartbeespoort', to_place: 'Rustenburg', length_m: 1800, notes: 'Short, but a good climb past the dam wall.' };
 
