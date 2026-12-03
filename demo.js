@@ -37,6 +37,16 @@ window.MCDemo = (() => {
     laps: [96410, 93870, 92650, 93120, 94880].map((ms, i) => ({ track_id: 'tk-kil', lap_ms: ms, recorded_at: new Date(Date.parse(days(-10)) + i * 100000).toISOString(), car_id: 'car-1', drive_id: null }))
       .concat([95120, 94300, 94010].map((ms, i) => ({ track_id: 'tk-kil', lap_ms: ms, recorded_at: new Date(Date.parse(days(-40)) + i * 100000).toISOString(), car_id: 'car-1', drive_id: null }))),
     trackBoard: [['Pieter', '911 GT3'], ['You (demo)', '911 Carrera S', true], ['Marco', 'BMW M4'], ['Ryan', 'Sally']],
+    routes: [
+      { id: 'r1', club_id: null, name: 'Clarence Drive to Kleinmond', region: 'Western Cape · Overberg coast', time_text: 'Morning', summary: "The coastal road from Gordon's Bay along the cliffs of False Bay, then on through Pringle Bay and Betty's Bay to breakfast in Kleinmond.",
+        stops: [{ name: "Gordon's Bay beachfront", note: 'Meet' }, { name: 'Clarence Drive (R44)', note: "Timed pass, Gordon's Bay → Rooi-Els" }, { name: 'Kogel Bay', note: 'Photo stop' }, { name: 'Rooi-Els' }, { name: 'Pringle Bay' }, { name: "Betty's Bay" }, { name: 'Kleinmond', note: 'Breakfast' }],
+        route_url: 'https://www.google.com/maps/dir/?api=1&origin=Gordon%27s+Bay&destination=Kleinmond&waypoints=Rooi-Els%7CPringle+Bay%7CBetty%27s+Bay', tips: 'Go early on a weekend: the road fills up with cyclists and sightseers from mid-morning.', segment_ids: ['s3'] },
+      { id: 'r2', club_id: null, name: 'Slanghoek Valley loop', region: 'Western Cape · Breedekloof', time_text: 'Half a day', summary: 'Over Du Toitskloof Pass to Rawsonville, up the quiet Slanghoek Valley between the mountains and vineyards, then home over Bainskloof Pass.',
+        stops: [{ name: 'Paarl', note: 'Meet' }, { name: 'Du Toitskloof Pass', note: 'Take the pass, not the tunnel' }, { name: 'Rawsonville' }, { name: 'Slanghoek Valley road', note: 'Breakfast or coffee in the valley' }, { name: 'Wolseley' }, { name: 'Bainskloof Pass', note: 'Timed pass, Wolseley → Wellington' }, { name: 'Wellington', note: 'Finish' }],
+        route_url: 'https://www.google.com/maps/dir/?api=1&origin=Paarl&destination=Wellington&waypoints=Rawsonville%7CSlanghoek%7CWolseley', tips: 'Bainskloof is narrow with stone walls: keep it tidy.', segment_ids: ['s2'] },
+      { id: 'r4', club_id: null, name: "Chapman's Peak, Misty Cliffs and Boyes Drive", region: 'Western Cape · Cape Peninsula', time_text: 'Half a day', summary: "Round the Peninsula: Chapman's Peak from Hout Bay, past Misty Cliffs to Scarborough, across to Simon's Town and Kalk Bay, then back up over Boyes Drive.",
+        stops: [{ name: 'Hout Bay', note: 'Meet' }, { name: "Chapman's Peak Drive", note: 'Toll road' }, { name: 'Kommetjie' }, { name: 'Misty Cliffs' }, { name: 'Scarborough', note: 'Coffee stop' }, { name: "Simon's Town" }, { name: 'Kalk Bay' }, { name: 'Boyes Drive', note: 'Views over False Bay' }, { name: 'Muizenberg', note: 'Finish' }],
+        route_url: 'https://www.google.com/maps/dir/?api=1&origin=Hout+Bay&destination=Muizenberg', tips: "Chapman's Peak is a toll road and closes for rockfalls: check its road status first.", segment_ids: [] }],
     perfRuns: [{ kind: '0-100', ms: 4910, car_id: 'car-1', recorded_at: days(-3) }, { kind: '0-100', ms: 5240, car_id: 'car-1', recorded_at: days(-17) },
       { kind: '100-200', ms: 11820, car_id: 'car-1', recorded_at: days(-17) }, { kind: '80-120', ms: 3640, car_id: 'car-1', recorded_at: days(-3) },
       { kind: '0-100', ms: 9120, car_id: 'car-2', recorded_at: days(-9) }],
@@ -173,6 +183,7 @@ window.MCDemo = (() => {
       case 'cars': return { data: st.neq ? data.crewCars : data.cars, error: null };
       case 'tracks': return st.filters.id ? { data: data.tracks.find(t => t.id === st.filters.id) || null, error: null } : { data: data.tracks, error: null };
       case 'lap_times': return { data: data.laps.filter(l => !st.filters.track_id || l.track_id === st.filters.track_id), error: null };
+      case 'routes': return { data: data.routes, error: null };
       case 'performance_runs': return { data: data.perfRuns.filter(r => !st.filters.drive_id), error: null };
       case 'segments': return { data: data.segments, error: null };
       case 'pass_suggestions': { const tr = TRACK.slice(10, 70), sa = tr[0], fi = tr[tr.length - 1];
@@ -240,7 +251,7 @@ window.MCDemo = (() => {
     { hash: 'garage', title: '1. Add your car', text: 'This is the club garage: your cars at the top, the whole crew’s below. Tap Add a car and pick the make, model and generation, with a photo.' },
     { hash: 'drives', title: '2. Say if you’re in', text: 'Every club drive is posted here and shared to WhatsApp. Tap I’m in, Maybe or Can’t make it, and open the route in Google Maps.' },
     { hash: 'record', title: '3. Record any drive', text: 'Out on your own or with the crew: phone in a mount, screen on, tap Start recording. Your G-meter runs on top, and every drive lands in My drives with its route on a map. Only you and the club admins see them.' },
-    { hash: 'passes', title: '4. Your passes', text: 'Your best time on Clarence Drive, Bainskloof and Du Toitskloof. Tap Leaderboard: the crew sees positions only, never times. Scenic drives, not races.' },
+    { hash: 'routes', title: '4. Good drives and passes', text: 'A library of the best drives, with the stops and the timed passes on the way. Open one in Google Maps and go. Tap Passes for your best times: the crew sees positions only.' },
     { hash: 'drive-d-last', title: '5. The awards', text: 'After each drive the awards are announced: smoothest, most consistent, hardest braking and a few more. Scroll down to see last Sunday’s.' },
     { hash: null, title: 'Ready? Join the club', text: 'Sign up with your name and email. A club admin approves you, then you add your car.', join: true }
   ];
