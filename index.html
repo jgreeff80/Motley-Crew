@@ -102,6 +102,7 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 .gswipe{font-size:12px;margin:-4px 0 10px}
 .pcard{border:1px solid var(--red2);border-radius:14px;padding:10px 12px;margin:0 0 12px;background:#0d0d0e}.pcard .pt{font-size:12px;letter-spacing:2px;color:#bfc2c7}.pcard .pv{font-size:46px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.pcard .pn{font-size:13px;color:#bfc2c7}.pcard.best .pn{color:#3fb950}
 .pbest{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.pbest b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.pbest span{font-size:12px;color:var(--mute)}
+.osmdim{filter:brightness(.62) contrast(1.1) saturate(.6)}
 .mapsw{display:flex;background:rgba(0,0,0,.72);border:1px solid #444;border-radius:999px;padding:2px}.mapsw button{min-height:28px;padding:3px 12px;font-size:12px;background:transparent;color:#ddd}.mapsw button.on{background:var(--ink);color:#000}
 .grleg{display:flex;align-items:center;gap:8px;justify-content:center;font-size:12px;color:var(--mute);margin:8px 0 0}.grleg i{display:block;width:150px;height:6px;border-radius:3px;background:linear-gradient(90deg,#28d25a,#cfcfcf 50%,#ff2d2d)}.grleg i.spd{background:linear-gradient(90deg,#cfcfcf,#f5b324 50%,#ff2d2d)}
 .gdial img,.gdial svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -128,7 +129,10 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 #lmap{height:min(62vh,560px);border-radius:14px;border:1px solid var(--line);margin:10px 0}
 .lm{display:flex;align-items:center;gap:6px;white-space:nowrap;width:max-content;transform:translate(-9px,-9px)}
 .lm .nm{flex:none}
-.lm .dot{width:18px;height:18px;border-radius:50%;background:var(--red2);border:3px solid #fff;box-shadow:0 0 0 2px #000,0 2px 8px rgba(0,0,0,.6);flex:none}
+.lm .dot{position:relative;width:18px;height:18px;border-radius:50%;background:var(--red2);border:3px solid #fff;box-shadow:0 0 0 2px #000,0 2px 8px rgba(0,0,0,.6);flex:none}
+.lm .hd{position:absolute;left:-6px;top:-6px;width:30px;height:30px;opacity:0;transition:opacity .4s;pointer-events:none}
+.lm .hd::before{content:'';position:absolute;left:50%;top:-9px;transform:translateX(-50%);border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:9px solid #fff;filter:drop-shadow(0 0 1px #000)}
+.lm.stale .hd{display:none}
 .lm.me .dot{background:#fff;border-color:var(--red2)}
 .lm .nm{font:700 13px Archivo,sans-serif;color:#fff;background:rgba(0,0,0,.78);padding:2px 8px;border-radius:999px;border:1px solid #333}
 .lm.stale .dot{background:#777;border-color:#bbb}.lm.stale .nm{color:#bbb}
@@ -301,9 +305,28 @@ async function loadTrack(d, whole){   /* whole = the full log ({points, level, �
     const { data: tr } = await sb.from('drive_tracks').select('points').eq('drive_id', d.id).maybeSingle(); return whole ? { points: tr?.points || [] } : tr?.points || [];
   } catch (e) { return whole ? { points: [] } : []; }
 }
-function darkMap(id){
+/* base maps: CARTO dark (falls back to the standard OpenStreetMap map if its tiles won't load) and Esri satellite */
+function addBase(map, def, withSwitch){
+  const osm = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors', className: 'osmdim' });
+  const base = { 'Map': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors © CARTO' }),
+    'Satellite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }) };
+  let bad = 0, good = 0; base.Map.on('tileload', () => good++).on('tileerror', () => {
+    if (++bad >= 3 && !good && map.hasLayer(base.Map)) { map.removeLayer(base.Map); base.Map = osm(); base.Map.addTo(map); } });
+  let name = def || 'Map'; if (withSwitch) try { name = localStorage.getItem('mc_mapbase') || name; } catch (e) {}
+  if (!base[name]) name = 'Map';
+  base[name].addTo(map);
+  if (!withSwitch) return base;
+  const sw = L.control({ position: 'topright' });
+  sw.onAdd = () => { const el = L.DomUtil.create('div', 'mapsw'); L.DomEvent.disableClickPropagation(el);
+    el.innerHTML = Object.keys(base).map(k => `<button type="button" data-k="${k}" class="${k === name ? 'on' : ''}">${k}</button>`).join('');
+    el.querySelectorAll('button').forEach(b => b.onclick = () => { Object.values(base).forEach(l => map.removeLayer(l)); base[b.dataset.k].addTo(map);
+      el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('mc_mapbase', b.dataset.k); } catch (e) {} });
+    return el; };
+  sw.addTo(map); return base;
+}
+function darkMap(id, withSwitch){
   const map = L.map(id, { zoomControl: false, attributionControl: true });
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors © CARTO' }).addTo(map);
+  addBase(map, 'Map', withSwitch);
   return map;
 }
 const passSegsQ = () => sb.from('segments').select('*').eq('is_active', true).or(`club_id.is.null,club_id.eq.${S.club.id}`);
@@ -1232,17 +1255,7 @@ async function myDriveView(id){
   if (!document.getElementById('map')) return;
   if (pts.length < 2) { $m.outerHTML = '<p class="mute">Not enough GPS points to draw this route.</p>'; return; }
   const map = L.map('map', { zoomControl: false, attributionControl: true });
-  const base = { 'Map': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors © CARTO' }),
-    'Satellite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }) };
-  let baseName = hasOffRoad() ? 'Satellite' : 'Map'; try { baseName = localStorage.getItem('mc_mapbase') || baseName; } catch (e) {}
-  (base[baseName] || base.Map).addTo(map);
-  const sw = L.control({ position: 'topright' });
-  sw.onAdd = () => { const el = L.DomUtil.create('div', 'mapsw'); L.DomEvent.disableClickPropagation(el);
-    el.innerHTML = Object.keys(base).map(k => `<button type="button" data-k="${k}" class="${base[baseName] ? (k === baseName ? 'on' : '') : (k === 'Map' ? 'on' : '')}">${k}</button>`).join('');
-    el.querySelectorAll('button').forEach(b => b.onclick = () => { Object.values(base).forEach(l => map.removeLayer(l)); base[b.dataset.k].addTo(map);
-      el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('mc_mapbase', b.dataset.k); } catch (e) {} });
-    return el; };
-  sw.addTo(map);
+  addBase(map, hasOffRoad() ? 'Satellite' : 'Map', true);
   const line = L.polyline(pts, { color: '#000', weight: 7, opacity: .55 }).addTo(map);   /* dark edge under the coloured line */
   /* Off-road clubs (Cayenne): coloured by gradient. Road clubs (Motley Crew): coloured by speed. */
   let col = null, legend = '';
@@ -1696,7 +1709,7 @@ function livePill(){
 }
 async function liveSend(force){
   if (!LIVE.id || !LIVE.last) return;
-  if (!force && Date.now() - LIVE.sentAt < 4000) return;
+  if (!force && Date.now() - LIVE.sentAt < 2000) return;   /* every 2 s, so the crew's map can glide smoothly */
   LIVE.sentAt = Date.now();
   const c = LIVE.last.coords;
   const { data, error } = await sb.rpc('live_ping', { p_drive: LIVE.id, p_lat: c.latitude, p_lng: c.longitude,
@@ -1743,8 +1756,30 @@ async function liveView(id){
     <h2>The crew</h2><div id="llist"><p class="empty">Waiting for the crew…</p></div>
     ${adm ? '<p style="margin-top:22px"><button class="ghost" id="lend" style="width:100%">End live drive</button></p>' : ''}</div>`;
   bindSignout(); livePill();
-  const map = darkMap('lmap'); map.setView(g?.meet_lat ? [g.meet_lat, g.meet_lng] : [-33.93, 18.42], 11);
+  const map = darkMap('lmap', true); map.setView(g?.meet_lat ? [g.meet_lat, g.meet_lng] : [-33.93, 18.42], 11);
   const marks = {}; let fitted = false, ended = false;
+  /* smooth movement, the way navigation apps do it: each car is drawn a few seconds behind its latest position and glides
+     between the positions it reported, pointing the way it's going. Your own dot uses your phone's GPS directly, about a second behind. */
+  const DELAY = 4500, MY_DELAY = 1100, trk = {}; let skew = 0;
+  const brg = (a, b) => { const y = (b.lng - a.lng) * Math.cos(a.lat * Math.PI / 180), x = b.lat - a.lat; return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360; };
+  const push = (T, t, lat, lng) => { const f = T.f; if (f.length && t <= f[f.length - 1].t) return; f.push({ t, lat, lng }); if (f.length > 15) f.shift(); };
+  const sample = (f, t) => {
+    if (!f.length) return null; if (t <= f[0].t) return { lat: f[0].lat, lng: f[0].lng, hd: null };
+    for (let i = 1; i < f.length; i++) if (t <= f[i].t) { const a = f[i - 1], b = f[i], k = (t - a.t) / ((b.t - a.t) || 1);
+      return { lat: a.lat + (b.lat - a.lat) * k, lng: a.lng + (b.lng - a.lng) * k, hd: haversine(a, b) > 4 ? brg(a, b) : null }; }
+    const l = f[f.length - 1], p = f[f.length - 2]; return { lat: l.lat, lng: l.lng, hd: p && haversine(p, l) > 4 ? brg(p, l) : null };
+  };
+  const frame = () => {
+    if (location.hash !== '#live-' + id || ended) return;
+    const now = Date.now();
+    if (LIVE.id === id && LIVE.last && trk.me) push(trk.me, LIVE.last.timestamp, LIVE.last.coords.latitude, LIVE.last.coords.longitude);
+    Object.entries(trk).forEach(([k, T]) => { const m = marks[T.uid]; if (!m || T.stale) return;
+      const p = sample(T.f, T.mine ? now - MY_DELAY : now + skew - DELAY); if (!p) return;
+      m.setLatLng([p.lat, p.lng]);
+      const hd = m.getElement()?.querySelector('.hd'); if (hd) { hd.style.opacity = p.hd == null ? 0 : 1; if (p.hd != null) hd.style.transform = `rotate(${p.hd}deg)`; } });
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
   const shareBtn = document.getElementById('lshare');
   const syncBtn = () => { shareBtn.textContent = LIVE.id === id ? 'Stop sharing' : 'Join live: show me on the map'; shareBtn.className = LIVE.id === id ? 'ghost' : ''; shareBtn.style.flex = 1; };
   shareBtn.onclick = () => { if (LIVE.id === id) liveShareStop(true); else liveShareStart(id); syncBtn(); poll(); };
@@ -1767,16 +1802,21 @@ async function liveView(id){
       document.getElementById('lstat').textContent = 'This live drive has ended.'; shareBtn.classList.add('hidden'); return;
     }
     const now = new Date(data.now).getTime(), rs = data.riders || [], seen = new Set();
+    skew = now - Date.now();
     let liveN = 0;
     rs.forEach(r => {
       const age = Math.max(0, (now - new Date(r.at).getTime()) / 1000), stale = age > 45; if (!stale) liveN++;
       seen.add(r.user_id);
       const label = `${esc(r.is_me ? 'You' : r.name)}${adm && r.speed_kmh != null && !stale ? ` · ${Math.round(r.speed_kmh)} km/h` : ''}${stale ? ` · ${ago(age)}` : ''}`;
-      const icon = L.divIcon({ className: '', html: `<div class="lm ${r.is_me ? 'me' : ''} ${stale ? 'stale' : ''}"><span class="dot"></span><span class="nm">${label}</span></div>`, iconSize: [0, 0] });
-      if (marks[r.user_id]) { marks[r.user_id].setLatLng([r.lat, r.lng]).setIcon(icon); }
-      else marks[r.user_id] = L.marker([r.lat, r.lng], { icon, zIndexOffset: r.is_me ? 1000 : 0 }).addTo(map);
+      const html = `<div class="lm ${r.is_me ? 'me' : ''} ${stale ? 'stale' : ''}"><span class="dot"><i class="hd"></i></span><span class="nm">${label}</span></div>`;
+      const mine = r.is_me && LIVE.id === id, key = mine ? 'me' : r.user_id, T = trk[key] ||= { f: [], uid: r.user_id, mine };
+      T.stale = stale; if (!mine) push(T, new Date(r.at).getTime(), r.lat, r.lng); else if (!T.f.length) push(T, Date.now() - 2000, r.lat, r.lng);
+      const m = marks[r.user_id];
+      if (m) { if (m._html !== html) { m.setIcon(L.divIcon({ className: '', html, iconSize: [0, 0] })); m._html = html; } if (stale) m.setLatLng([r.lat, r.lng]); }
+      else { marks[r.user_id] = L.marker([r.lat, r.lng], { icon: L.divIcon({ className: '', html, iconSize: [0, 0] }), zIndexOffset: r.is_me ? 1000 : 0 }).addTo(map); marks[r.user_id]._html = html; }
     });
     Object.keys(marks).forEach(k => { if (!seen.has(k)) { map.removeLayer(marks[k]); delete marks[k]; } });
+    Object.keys(trk).forEach(k => { if (!seen.has(trk[k].uid)) delete trk[k]; });
     if (!fitted && rs.length) { fitted = true; document.getElementById('lfit').click(); }
     document.getElementById('lstat').textContent = `${liveN} of ${rs.length} on the map now`;
     document.getElementById('lerr').textContent = LIVE.id === id && LIVE.err ? LIVE.err : '';
@@ -1787,7 +1827,7 @@ async function liveView(id){
       : '<p class="empty">Nobody is sharing yet. Tap “Join live” and ask the crew to open this drive.</p>';
     document.querySelectorAll('#llist [data-u]').forEach(el => el.onclick = () => { const m = marks[el.dataset.u]; if (m) { map.setView(m.getLatLng(), 15); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
   }
-  poll(); const t = setInterval(() => { if (location.hash !== '#live-' + id) return clearInterval(t); poll(); }, 4000);
+  poll(); const t = setInterval(() => { if (location.hash !== '#live-' + id) return clearInterval(t); poll(); }, 2000);
 }
 
 const SPLASH_HTML = document.getElementById('splash').innerHTML;
