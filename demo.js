@@ -194,9 +194,6 @@ window.MCDemo = (() => {
       { ...data.myDrives[0], notes: 'Hekpoort with the crew. Clear road over the top.', group_drive_id: 'd-last' },
       { ...data.myDrives[1], notes: 'Early run out to the Cradle on my own.' },
       { ...data.myDrives[2], notes: null }];
-    /* your 911's runs: the latest launch beats Porsche's 4.7 s */
-    data.perfRuns = [{ kind: '0-100', ms: 4620, car_id: 'car-1', recorded_at: days(-3) }, { kind: '0-100', ms: 4910, car_id: 'car-1', recorded_at: days(-17) },
-      { kind: '100-200', ms: 11640, car_id: 'car-1', recorded_at: days(-3) }, { kind: '80-120', ms: 3480, car_id: 'car-1', recorded_at: days(-3) }];
     data.liveCrew = [['Ian', 'GT-R', 0, 0], ['Byron', 'Golf GTI', 1, 0], ['Thabo', 'GR Yaris', 2, 0], ['You (demo)', '911 Carrera S', 3, 0, true], ['Pieter', 'M3', 7, 190]];
     data.suggestion = { name: 'Olifantsnek Pass', region: 'Hartbeespoort (R24)', from_place: 'Hartbeespoort', to_place: 'Rustenburg', length_m: 1800, notes: 'Short, but a good climb past the dam wall.' };
 
@@ -212,6 +209,10 @@ window.MCDemo = (() => {
     data.drives.sort((x, y) => x.starts_at.localeCompare(y.starts_at));
   }
   if (CLUB.slug !== 'sa-cayenne') data.routes = data.routes.filter(r => r.id !== 'r5');
+  /* your 911's runs (every demo where the sample car is the 911): the latest launch beats Porsche's 4.7 s */
+  if ((data.cars || []).some(c => c.id === 'car-1' && /911 Carrera S/.test(c.model)))
+    data.perfRuns = [{ kind: '0-100', ms: 4620, car_id: 'car-1', recorded_at: days(-3) }, { kind: '0-100', ms: 4910, car_id: 'car-1', recorded_at: days(-17) },
+      { kind: '100-200', ms: 11640, car_id: 'car-1', recorded_at: days(-3) }, { kind: '80-120', ms: 3480, car_id: 'car-1', recorded_at: days(-3) }];
 
   /* a rough sample route: Gordon's Bay along Clarence Drive to Kleinmond (Team WLF: Fourways out through the Cradle) */
   const TRACK = CLUB.slug === 'team-wlf' ? [[-26.0185,28.006],[-26.008,27.985],[-25.996,27.968],[-25.984,27.952],[-25.97,27.94],[-25.955,27.931],[-25.94,27.92],[-25.948,27.9],[-25.958,27.878],[-25.97,27.855],[-25.982,27.83],[-25.994,27.806],[-26.004,27.782],[-26.012,27.758],[-26.016,27.734],[-26.008,27.715],[-25.996,27.698],[-25.985,27.683],[-25.975,27.672],[-25.968,27.663]] : [[-34.158,18.866],[-34.168,18.861],[-34.181,18.852],[-34.195,18.842],[-34.208,18.836],[-34.222,18.829],[-34.238,18.823],[-34.252,18.822],[-34.266,18.818],[-34.281,18.815],[-34.298,18.817],[-34.312,18.826],[-34.328,18.835],[-34.343,18.852],[-34.352,18.880],[-34.358,18.910],[-34.356,18.945],[-34.350,18.980],[-34.342,19.010],[-34.338,19.030]];
