@@ -139,6 +139,18 @@ window.MCDemo = (() => {
     data.drives.forEach(d => { if (d.id === 'd-next') d.starts_at = sun(0, 7, 30); if (d.id === 'd-last') d.starts_at = sun(-1, 8); });
   }
 
+  /* The Archive Drivers Club: their first run together, Group A to Gydo Pass on Sunday 13 December */
+  if (CLUB.slug === 'archive-drivers') {
+    const g = data.drives.find(d => d.id === 'd-next');
+    if (g) Object.assign(g, { title: 'Group A breakfast run to Gydo Pass', starts_at: '2026-12-13T04:00:00Z', live_started_at: null,
+      meet_point: 'The Archive, 5 Clare Street, Gardens', meet_lat: -33.9325, meet_lng: 18.411, organiser: { display_name: 'Richard' },
+      description: 'One last proper drive before we wrap up the year.\n\n01/ The Archive, Gardens: meet 05:30-05:45, depart 06:00 sharp\n02/ Engen Wemmershoek, Paarl: meet 06:45, depart 07:00 sharp\n\nRoute: Slanghoek Road → Gydo Pass → breakfast at SIP café, Slagboom farm',
+      route_url: 'https://maps.app.goo.gl/9ZgTfJpB84VprkXv6', group_drive_segments: [] });
+    let j = JSON.stringify(data);
+    [['"Low"', '"Tiaan"'], ['Low (Porsche', 'Tiaan (Porsche']].forEach(([a, b]) => { j = j.split(a).join(b); });
+    Object.assign(data, JSON.parse(j));
+  }
+
   /* Team WLF: iLamuna race weekends and a practice day, the team's race car shared in the Garage */
   if (CLUB.slug === 'team-wlf') {
     const rs = (n, s) => ({ member_id: n === 'You (demo)' ? ME : 'w-' + n, status: s, car_id: 'car-wlf', profiles: { display_name: n }, cars: { make: 'BMW', model: '325i', nickname: 'The Lemon' } });
