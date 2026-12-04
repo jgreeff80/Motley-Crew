@@ -57,3 +57,6 @@ begin
 end; $$;
 create trigger car_specs_stamp before insert or update on public.car_specs
   for each row execute function private.car_specs_stamp();
+
+-- Applied as migration "car_specs_service_role": the function writes with the service role, which this project does not grant new tables to by default.
+grant select, insert, update, delete on public.car_specs to service_role;
