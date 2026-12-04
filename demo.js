@@ -146,6 +146,7 @@ window.MCDemo = (() => {
       meet_point: 'The Archive, 5 Clare Street, Gardens', meet_lat: -33.9325, meet_lng: 18.411, organiser: { display_name: 'Richard' },
       description: 'One last proper drive before we wrap up the year.\n\n01/ The Archive, Gardens: meet 05:30-05:45, depart 06:00 sharp\n02/ Engen Wemmershoek, Paarl: meet 06:45, depart 07:00 sharp\n\nRoute: Slanghoek Road → Gydo Pass → breakfast at SIP café, Slagboom farm',
       route_url: 'https://maps.app.goo.gl/9ZgTfJpB84VprkXv6', group_drive_segments: [] });
+    if (g && new URLSearchParams(location.search).has('live')) g.live_started_at = new Date(Date.now() - 40 * 6e4).toISOString();   /* ?demo&live: the run as if it's on now */
     let j = JSON.stringify(data);
     [['"Low"', '"Tiaan"'], ['Low (Porsche', 'Tiaan (Porsche']].forEach(([a, b]) => { j = j.split(a).join(b); });
     Object.assign(data, JSON.parse(j));
@@ -243,7 +244,8 @@ window.MCDemo = (() => {
       { kind: '100-200', ms: 11640, car_id: 'car-1', recorded_at: days(-3) }, { kind: '80-120', ms: 3480, car_id: 'car-1', recorded_at: days(-3) }];
 
   /* a rough sample route: Gordon's Bay along Clarence Drive to Kleinmond (Team WLF: Fourways out through the Cradle) */
-  const TRACK = CLUB.slug === 'team-wlf' ? [[-26.0185,28.006],[-26.008,27.985],[-25.996,27.968],[-25.984,27.952],[-25.97,27.94],[-25.955,27.931],[-25.94,27.92],[-25.948,27.9],[-25.958,27.878],[-25.97,27.855],[-25.982,27.83],[-25.994,27.806],[-26.004,27.782],[-26.012,27.758],[-26.016,27.734],[-26.008,27.715],[-25.996,27.698],[-25.985,27.683],[-25.975,27.672],[-25.968,27.663]] : [[-34.158,18.866],[-34.168,18.861],[-34.181,18.852],[-34.195,18.842],[-34.208,18.836],[-34.222,18.829],[-34.238,18.823],[-34.252,18.822],[-34.266,18.818],[-34.281,18.815],[-34.298,18.817],[-34.312,18.826],[-34.328,18.835],[-34.343,18.852],[-34.352,18.880],[-34.358,18.910],[-34.356,18.945],[-34.350,18.980],[-34.342,19.010],[-34.338,19.030]];
+  const ARCHIVE_TRACK = [[-33.369,19.310],[-33.352,19.312],[-33.336,19.316],[-33.320,19.320],[-33.305,19.323],[-33.290,19.325],[-33.278,19.327],[-33.266,19.326],[-33.256,19.330],[-33.247,19.327],[-33.240,19.333],[-33.234,19.331],[-33.226,19.329],[-33.218,19.326]];   /* rough: Ceres up the R303 over Gydo Pass, hand-placed */
+  const TRACK = CLUB.slug === 'archive-drivers' ? ARCHIVE_TRACK : CLUB.slug === 'team-wlf' ? [[-26.0185,28.006],[-26.008,27.985],[-25.996,27.968],[-25.984,27.952],[-25.97,27.94],[-25.955,27.931],[-25.94,27.92],[-25.948,27.9],[-25.958,27.878],[-25.97,27.855],[-25.982,27.83],[-25.994,27.806],[-26.004,27.782],[-26.012,27.758],[-26.016,27.734],[-26.008,27.715],[-25.996,27.698],[-25.985,27.683],[-25.975,27.672],[-25.968,27.663]] : [[-34.158,18.866],[-34.168,18.861],[-34.181,18.852],[-34.195,18.842],[-34.208,18.836],[-34.222,18.829],[-34.238,18.823],[-34.252,18.822],[-34.266,18.818],[-34.281,18.815],[-34.298,18.817],[-34.312,18.826],[-34.328,18.835],[-34.343,18.852],[-34.352,18.880],[-34.358,18.910],[-34.356,18.945],[-34.350,18.980],[-34.342,19.010],[-34.338,19.030]];
   let toastT;
   function toast(msg) {
     let t = document.getElementById('demo-toast');
