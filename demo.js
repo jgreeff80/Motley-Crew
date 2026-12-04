@@ -150,6 +150,7 @@ window.MCDemo = (() => {
     let j = JSON.stringify(data);
     [['"Low"', '"Tiaan"'], ['Low (Porsche', 'Tiaan (Porsche']].forEach(([a, b]) => { j = j.split(a).join(b); });
     Object.assign(data, JSON.parse(j));
+    data.liveCrew = [['Richard', '911 GT3', 0, 0], ['Pieter', '911 GT3', 1, 0], ['Tiaan', 'Cayenne', 2, 0], ['You (demo)', '911 Carrera S', 3, 0, true], ['Sam', 'GR Supra', 7, 190]];
   }
 
   /* Team WLF: iLamuna race weekends and a practice day, the team's race car shared in the Garage */
