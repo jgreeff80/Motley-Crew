@@ -221,6 +221,7 @@ window.MCDemo = (() => {
         summary: 'Thomas Bain’s 1888 gravel pass over the Swartberg, with hairpins held up by dry-stone walls.', trail: { grade: 1, surface: ['gravel'], stock_ok: true, tyres: 'Normal pressures', permit: 'None' },
         stops: [{ name: 'Oudtshoorn', note: 'Meet and fuel', lat: -33.5926, lng: 22.2006 }, { name: 'Swartberg Pass summit', lat: -33.3487, lng: 22.0577 }, { name: 'Prince Albert', note: 'Lunch', lat: -33.2238, lng: 22.0305 }],
         route_url: 'https://www.google.com/maps/dir/Oudtshoorn/Swartberg+Pass/Prince+Albert', segment_ids: [], sort: 6 }].concat(data.routes);
+    data.cars = data.cars.filter(c => c.id === 'car-1').map(c => ({ ...c, photo_path: 'demo/cayenne-s-diesel.jpg' }));   /* Johan's own Cayenne (his photo) */
     data.perfRuns = [{ kind: '0-100', ms: 5620, car_id: 'car-1', recorded_at: days(-3) }, { kind: '0-100', ms: 5840, car_id: 'car-1', recorded_at: days(-17) }, { kind: '80-120', ms: 4280, car_id: 'car-1', recorded_at: days(-3) }];
   }
   /* your 911's runs (every demo where the sample car is the 911): the latest launch beats Porsche's 4.7 s */
@@ -320,7 +321,7 @@ window.MCDemo = (() => {
       },
       storage: { from: () => ({
         upload: () => { toast('Demo: photos aren’t uploaded'); return Promise.resolve({ data: {}, error: null }); },
-        createSignedUrls: () => Promise.resolve({ data: [], error: null }), remove: () => Promise.resolve({ data: [], error: null }),
+        createSignedUrls: paths => Promise.resolve({ data: (paths || []).filter(x => x.startsWith('demo/')).map(x => ({ path: x, signedUrl: 'demo-cars/' + x.slice(5) })), error: null }),   /* demo car photos live in demo-cars/ */ remove: () => Promise.resolve({ data: [], error: null }),
         download: () => Promise.resolve({ data: new Blob([JSON.stringify({ points: TRACK.map(([lat, lng], i) => ({ lat, lng, acc: 8, alt: [20,40,90,150,120,60,30,80,140,110,50,20,10,60,130,200,260,210,150,120][i], spd: [30,55,80,95,70,60,85,110,125,100,75,50,40,65,90,115,130,105,70,35][i] })) })]), error: null }) }) },
       functions: { invoke: (n, o) => Promise.resolve({ data: { url: o?.body?.url }, error: null }) }
     };
