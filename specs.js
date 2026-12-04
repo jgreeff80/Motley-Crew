@@ -58,12 +58,19 @@ const SPECS = [
 ];
 /* shown in kW: worked out from the published PS (1 PS = 0.7355 kW); matches each maker's quoted kW */
 SPECS.forEach(s => { if (s.ps) s.kw = Math.round(s.ps * 0.73549875); });
+/* Figures from the car_specs table (index.html fills this): looked up automatically ('unverified') or checked by a
+   club admin ('verified'). Checked rows come first, then this list, then unchecked rows. */
+const SPEC_DB = {};
+function addSpecRows(rows){ (rows || []).forEach(r => { if (!r || !r.key) return;
+  const s = Object.assign({}, r); ['ps', 'nm', 'kg', 'top', 'z100', 'z200', 'i80'].forEach(k => { s[k] = s[k] == null || s[k] === '' ? null : +s[k]; });
+  s.kw = s.ps ? Math.round(s.ps * 0.73549875) : null; s.db = true; s.unchecked = s.status === 'unverified'; SPEC_DB[r.key] = s; }); }
 function specKey(c){ return [c.make, c.model, c.variant, c.model_year].filter(Boolean).join(' ').toLowerCase(); }
 /* the figures for a car: the owner's own (modified car) on top of the published ones */
 function specFor(c){
-  const k = specKey(c), base = SPECS.find(s => s.m.test(k)) || null;
+  const k = specKey(c), db = SPEC_DB[k];
+  const base = (db && db.status === 'verified' ? db : null) || SPECS.find(s => s.m.test(k)) || (db && db.status === 'unverified' ? db : null) || null;
   const own = c.spec && typeof c.spec === 'object' ? c.spec : null;
   if (!base && !own) return null;
   return Object.assign({}, base || {}, own || {}, { own: !!own, factory: base });
 }
-if (typeof module !== 'undefined') module.exports = { SPECS, specFor, specKey };
+if (typeof module !== 'undefined') module.exports = { SPECS, SPEC_DB, addSpecRows, specFor, specKey };
