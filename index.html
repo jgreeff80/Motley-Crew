@@ -55,7 +55,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 input,select,textarea{width:100%;font:16px Archivo,sans-serif;color:var(--ink);background:#0f0f0f;border:1px solid #3a3a3a;border-radius:10px;padding:12px;min-height:46px}
 textarea{min-height:80px}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--red2);outline-offset:2px}
-button{font:600 16px Archivo,sans-serif;min-height:46px;padding:10px 18px;border-radius:999px;border:0;cursor:pointer;background:var(--red);color:#fff}
+button{font:600 16px Archivo,sans-serif;min-height:46px;padding:10px 18px;border-radius:999px;border:0;cursor:pointer;background:var(--red);color:var(--on-red,#fff)}
 button.ghost{background:transparent;border:1px solid #444;color:var(--ink)}
 button.sm{min-height:38px;padding:6px 14px;font-size:14px}
 button:disabled{opacity:.5}
@@ -75,7 +75,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.me td{color:#fff;font-weight:700}
 .pos{font-family:Rye,serif;color:var(--red2);width:2.2em}
 .pill{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#262626;color:var(--mute)}
-.pill.red{background:var(--red);color:#fff}
+.pill.red{background:var(--red);color:var(--on-red,#fff)}
 .err{color:#ff8a8a;font-size:14px;min-height:1.2em}
 .empty{color:var(--mute);text-align:center;padding:24px 8px}
 .gauge{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:center;margin:10px 0}
@@ -135,7 +135,7 @@ header.top,nav.tabs{background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(6px)
 /* live drive map */
 .pill.live{background:#c0161f;color:#fff;animation:lvp 1.6s ease-in-out infinite}
 @keyframes lvp{50%{opacity:.55}}
-.livebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 6px;padding:10px 12px;border:1px solid var(--red);border-radius:12px;background:rgba(191,30,46,.12)}
+.livebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 6px;padding:10px 12px;border:1px solid var(--red);border-radius:12px;background:color-mix(in srgb,var(--red) 12%,transparent)}
 #lmap{height:min(62vh,560px);border-radius:14px;border:1px solid var(--line);margin:10px 0}
 .lm{display:flex;align-items:center;gap:6px;white-space:nowrap;width:max-content;transform:translate(-9px,-9px)}
 .lm .nm{flex:none}
@@ -194,6 +194,10 @@ const theClub = cap => { const n = S.club?.short_name || ''; return /^(the|team)
 const isAdmin = () => S.role === 'admin' || !!S.me?.is_owner;
 const LOGO = () => S.club?.logo || 'logo.jpg';
 const clubLink = (slug, extra = '') => location.origin + location.pathname + '?club=' + encodeURIComponent(slug) + extra;
+function onAccent(hex){   /* text on the club's colour: black on a light colour (e.g. the Archive's yellow), white otherwise */
+  const n = parseInt(String(hex).slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) > 0.4 ? '#0b0b0b' : '#fff';
+}
 function lighten(hex, k){ const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * k)); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); }
 /* a club's own address (cayenne.<domain>, motley.<domain>, chads.<domain>, wlf.<domain>) opens that club: the first part of the address is clubs.subdomain */
 const HOST_SUB = location.hostname.split('.').length > 2 ? location.hostname.split('.')[0].toLowerCase() : null;
@@ -212,7 +216,7 @@ async function loadClub(){
     const u = new URL(location.href); u.searchParams.set('club', data.slug); history.replaceState(null, '', u.pathname + u.search + u.hash);
   }
   const r = document.documentElement.style;
-  r.setProperty('--red', data.accent); r.setProperty('--red2', lighten(data.accent, 0.18)); r.setProperty('--hfont', data.heading_font);
+  r.setProperty('--red', data.accent); r.setProperty('--red2', lighten(data.accent, 0.18)); r.setProperty('--on-red', onAccent(data.accent)); r.setProperty('--hfont', data.heading_font);
   if (data.heading_font === 'Michroma') r.setProperty('--hsize', '0.82');
   document.title = data.name;
   try { const m = JSON.parse(localStorage.getItem('mc_logos') || '{}'), v = { logo: data.logo, accent: data.accent };

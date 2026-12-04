@@ -10,7 +10,7 @@ window.MCDemo = (() => {
     { id: 'c-cayenne', slug: 'sa-cayenne', name: 'SA Custom Cayenne Club', short_name: 'Custom Cayenne', accent: '#d9842b', heading_font: 'Michroma', logo: 'clubs/sa-cayenne.png' },
     { id: 'c-chads', slug: 'chads-breakfast', name: "Chad's Sunday Breakfast Club", short_name: "Chad's Breakfast Club", accent: '#f26a1b', heading_font: 'Russo One', logo: 'clubs/chads-breakfast.png' },
     { id: 'c-wlf', slug: 'team-wlf', name: 'Team WLF', short_name: 'Team WLF', accent: '#d7263d', heading_font: 'Russo One', logo: 'clubs/team-wlf.png' },
-    { id: 'c-archive', slug: 'archive-drivers', name: 'The Archive Drivers Club', short_name: 'Archive Drivers Club', accent: '#5c6066', heading_font: 'Archivo Black', logo: 'clubs/archive-drivers.png' }
+    { id: 'c-archive', slug: 'archive-drivers', name: 'The Archive Drivers Club', short_name: 'Archive Drivers Club', accent: '#F9BA00', heading_font: 'Archivo Black', logo: 'clubs/archive-drivers.png' }
   ];
   const CLUB = CLUBS.find(c => c.slug === SLUG) || CLUBS[0];
   const days = n => new Date(Date.now() + n * 864e5).toISOString();
