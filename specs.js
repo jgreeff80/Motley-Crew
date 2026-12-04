@@ -62,7 +62,8 @@ SPECS.forEach(s => { if (s.ps) s.kw = Math.round(s.ps * 0.73549875); });
    club admin ('verified'). Checked rows come first, then this list, then unchecked rows. */
 const SPEC_DB = {};
 function addSpecRows(rows){ (rows || []).forEach(r => { if (!r || !r.key) return;
-  const s = Object.assign({}, r); s.kw = s.ps ? Math.round(s.ps * 0.73549875) : null; s.db = true; s.unchecked = s.status === 'unverified'; SPEC_DB[r.key] = s; }); }
+  const s = Object.assign({}, r); ['ps', 'nm', 'kg', 'top', 'z100', 'z200', 'i80'].forEach(k => { s[k] = s[k] == null || s[k] === '' ? null : +s[k]; });
+  s.kw = s.ps ? Math.round(s.ps * 0.73549875) : null; s.db = true; s.unchecked = s.status === 'unverified'; SPEC_DB[r.key] = s; }); }
 function specKey(c){ return [c.make, c.model, c.variant, c.model_year].filter(Boolean).join(' ').toLowerCase(); }
 /* the figures for a car: the owner's own (modified car) on top of the published ones */
 function specFor(c){
