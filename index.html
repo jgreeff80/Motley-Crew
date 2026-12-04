@@ -1633,6 +1633,58 @@ const opts = list => list.map(v => `<option value="${esc(v)}"></option>`).join('
 
 /* ---------- garage ---------- */
 /* ---------- Garage trump cards: the published factory figures next to your own best times ---------- */
+/* car_specs: published figures looked up automatically (shown as unchecked) or checked by a club admin; specs.js
+   stays first for the cars it covers. A car without figures is looked up once, by the lookup-car-spec function. */
+const SPEC_TRIED = new Set();
+async function loadSpecDb(cars){
+  const keys = [...new Set(cars.map(specKey))].filter(k => k && !SPEC_DB[k]);
+  if (keys.length && !DEMO) { const { data } = await sb.from('car_specs').select('*').in('key', keys); addSpecRows(data); }
+}
+const garageIdle = () => { const cf = document.getElementById('cf');   /* nothing half-typed that a refresh would wipe */
+  return !!cf && (cf.classList.contains('hidden') || ![...cf.querySelectorAll('input,select')].some(i => i.type !== 'file' ? i.value : i.files.length))
+    && !document.querySelector('form[id^="sf-"]:not(.hidden), form[id^="xf-"]:not(.hidden)'); };
+function lookupMissing(cars){   /* at most two per visit; the server also caps lookups per member and per day */
+  if (DEMO) return;
+  cars.filter(c => !specFor(c)?.factory && !SPEC_DB[specKey(c)] && !SPEC_TRIED.has(specKey(c))).slice(0, 2).forEach(async c => {
+    const k = specKey(c); SPEC_TRIED.add(k);
+    const { data } = await sb.functions.invoke('lookup-car-spec', { body: { car_id: c.id } }).catch(() => ({}));
+    if (data?.spec) { addSpecRows([data.spec]); if (garageIdle()) garageView(); }
+  });
+}
+const specNote = c => { const r = SPEC_DB[specKey(c)];
+  if ((r && r.status === 'pending') || (!r && SPEC_TRIED.has(specKey(c)))) return 'Looking up the published figures for this car… ';
+  if (r && r.status === 'not_found') return 'No published figures found for this car. ';
+  return 'No published figures for this car in the app yet. '; };
+/* club admins: correct or add the factory figures (shared by every club; a save counts as checked) */
+const XF = [['kw', 'Power (kW)'], ['nm', 'Torque (Nm)'], ['kg', 'Weight (kg)'], ['top', 'Top speed (km/h)'], ['z100', '0–100 (s)'], ['z200', '0–200 (s)'], ['i80', '80–120 (s)']];
+function specFormHtml(c){
+  if (!isAdmin()) return '';
+  const fac = specFor(c)?.factory || {};
+  return `<div class="row" style="margin-top:8px;gap:8px"><button class="sm ghost" data-fx="${esc(c.id)}">${fac.name || fac.kw ? 'Correct factory figures' : 'Add factory figures'}</button>
+    ${fac.unchecked ? `<button class="sm ghost" data-fok="${esc(c.id)}">Figures look right</button>` : ''}</div>
+    <form class="hidden" id="xf-${esc(c.id)}" style="margin-top:8px"><p class="mute" style="margin:0 0 4px">Published factory figures for every ${esc(c.make)} ${esc(c.model)}${c.variant ? ' ' + esc(c.variant) : ''}${c.model_year ? ' ' + esc(String(c.model_year)) : ''} in all the clubs. Leave a box empty if no source gives it.</p>
+      <div class="row" style="gap:8px">${XF.map(([k, l]) => `<div style="flex:1 1 110px"><label>${l}<input name="${k}" type="number" inputmode="decimal" step="any" min="0" value="${fac[k] ?? ''}"></label></div>`).join('')}</div>
+      <label>Source<input name="src" maxlength="200" value="${esc(fac.src || '')}" placeholder="e.g. Porsche press kit"></label>
+      <label>Link to the source<input name="url" type="url" maxlength="500" value="${esc(fac.url || '')}" placeholder="https://…"></label>
+      <div class="row" style="gap:8px;margin-top:8px"><button class="sm">Save for all clubs</button></div><p class="err"></p></form>`;
+}
+function bindSpecForms(cars){
+  const byId = Object.fromEntries(cars.map(c => [c.id, c]));
+  const save = async (c, vals, $err) => { const k = specKey(c), row = { ...vals };
+    const { data, error } = SPEC_DB[k] ? await sb.from('car_specs').update(row).eq('key', k).select().single()
+      : await sb.from('car_specs').insert({ key: k, name: specFor(c)?.factory?.name || [c.model, c.variant].filter(Boolean).join(' '), ...row }).select().single();
+    if (error) return $err ? $err.textContent = error.message : null; addSpecRows([data]); garageView(); };
+  document.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => document.getElementById('xf-' + b.dataset.fx).classList.toggle('hidden'));
+  document.querySelectorAll('[data-fok]').forEach(b => b.onclick = () => { const c = byId[b.dataset.fok], f = SPEC_DB[specKey(c)]; b.disabled = true;
+    save(c, { name: f.name }, null); });   /* any save by an admin marks the row checked */
+  document.querySelectorAll('form[id^="xf-"]').forEach(fm => fm.onsubmit = e => { e.preventDefault();
+    const c = byId[fm.id.slice(3)], fd = new FormData(fm), num = k => { const v = String(fd.get(k) || '').trim(); return v !== '' && isFinite(+v) && +v > 0 ? +v : null; };
+    const url = String(fd.get('url') || '').trim();
+    if (url && !/^https:\/\//.test(url)) return fm.querySelector('.err').textContent = 'The link must start with https://';
+    const kw = num('kw');
+    save(c, { ps: kw ? Math.round(kw / 0.73549875) : null, nm: num('nm'), kg: num('kg'), top: num('top'), z100: num('z100'), z200: num('z200'), i80: num('i80'),
+      src: String(fd.get('src') || '').trim() || null, url: url || null }, fm.querySelector('.err')); });
+}
 const SPEC_ROWS = [['kw', 'Power', 'kW', 0], ['nm', 'Torque', 'Nm', 0], ['kg', 'Weight', 'kg', 0], ['top', 'Top speed', 'km/h', 0]];
 const fmtS = v => v == null ? '–' : String(+(+v).toFixed(2));
 const sec = ms => (ms / 1000).toFixed(2);
@@ -1652,10 +1704,11 @@ function trumpHtml(c, runs){
     <div class="hidden" id="td-${esc(c.id)}"><div class="th"><span>${esc(fac.name || 'Your figures')}</span><span>Factory</span><span>Yours</span></div>
     ${SPEC_ROWS.map(([k, label, u]) => `<div class="tr"><span>${label}</span><b>${fac[k] != null ? fac[k] + `<small> ${u}</small>` : '–'}</b>${yours(k, u)}</div>`).join('')}
     ${time('0-100', z100)}${time('100-200', z100 != null && z200 != null ? z200 - z100 : null, true)}${time('80-120', fac.i80 ?? null)}
-    <div class="tf">${f?.factory ? `Factory figures: <a href="${esc(fac.url)}" target="_blank" rel="noopener">${esc(fac.src)}</a>${fac.note ? ' · ' + esc(fac.note) : ''}. ` : 'No published figures for this car in the app yet. '}${z200 != null ? '100–200 factory is worked out from their 0–200 and 0–100. ' : ''}Your times are from your own recorded drives; only you and the club admins see them.
+    <div class="tf">${f?.factory ? `Factory figures${fac.unchecked ? ' (found automatically, not checked yet)' : ''}: ${fac.url ? `<a href="${esc(fac.url)}" target="_blank" rel="noopener">${esc(fac.src || 'source')}</a>` : esc(fac.src || 'no source given')}${fac.note ? ' · ' + esc(fac.note) : ''}. ` : specNote(c)}${z200 != null ? '100–200 factory is worked out from their 0–200 and 0–100. ' : ''}Your times are from your own recorded drives; only you and the club admins see them.
       <div class="row" style="margin-top:8px;gap:8px"><button class="sm ghost" data-spec="${esc(c.id)}">${c.spec ? 'Change your figures' : 'Modified? Add your figures'}</button>
       ${hist.length ? `<button class="sm ghost" data-hist="${esc(c.id)}">History (${hist.length} run${hist.length > 1 ? 's' : ''})</button>` : ''}</div>
       <div class="runs hidden" id="h-${esc(c.id)}" style="margin-top:8px">${hist.map(r => `<div><span>${esc(new Date(r.recorded_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }))}</span><span>${esc(r.kind.replace('-', '–'))} km/h</span><b>${sec(r.ms)} s</b></div>`).join('')}</div>
+      ${specFormHtml(c)}
       <form class="hidden" id="sf-${esc(c.id)}" style="margin-top:8px"><p class="mute" style="margin:0 0 4px">For a tuned or modified car. Leave a box empty to keep the factory figure. Your times are always measured against the factory ones.</p>
         <div class="row" style="gap:8px">${[['kw', 'Power (kW)'], ['nm', 'Torque (Nm)'], ['kg', 'Weight (kg)'], ['top', 'Top speed (km/h)']].map(([k, l]) =>
           `<div style="flex:1 1 120px"><label>${l}<input name="${k}" type="number" inputmode="decimal" step="any" min="0" value="${own[k] ?? ''}" placeholder="${fac[k] ?? ''}"></label></div>`).join('')}</div>
@@ -1663,7 +1716,7 @@ function trumpHtml(c, runs){
 }
 function crewChips(c){
   const f = specFor(c); if (!f) return '';
-  return `<div class="tchips">${f.kw ? `<span><b>${f.kw}</b> kW</span>` : ''}${f.z100 ? `<span><b>${fmtS(f.z100)}</b> s 0–100</span>` : ''}${f.top ? `<span><b>${f.top}</b> km/h</span>` : ''}${f.own ? '<span>modified</span>' : ''}</div>`;
+  return `<div class="tchips">${f.kw ? `<span><b>${f.kw}</b> kW</span>` : ''}${f.z100 ? `<span><b>${fmtS(f.z100)}</b> s 0–100</span>` : ''}${f.top ? `<span><b>${f.top}</b> km/h</span>` : ''}${f.own ? '<span>modified</span>' : ''}${f.factory?.unchecked ? '<span>unchecked</span>' : ''}</div>`;
 }
 function bindTrumps(){
   document.querySelectorAll('[data-tdet]').forEach(b => b.onclick = () => { const d = document.getElementById('td-' + b.dataset.tdet), open = d.classList.toggle('hidden') === false;
@@ -1686,6 +1739,7 @@ async function garageView(){
       return sb.from('cars').select('id,make,model,variant,model_year,nickname,photo_path,spec,team_club_id, owner:profiles!cars_owner_id_fkey(display_name)').in('owner_id', ids).neq('owner_id', S.user.id).order('created_at'); }),
     sb.from('performance_runs').select('kind,ms,car_id,recorded_at').eq('member_id', S.user.id).order('recorded_at', { ascending: false })]);
   const crew = crewRes?.data || [], runs = runRes?.data || [];
+  await loadSpecDb([...S.cars, ...crew]);
   const mineC = S.cars.filter(c => c.owner_id === S.user.id), teamC = S.cars.filter(c => c.owner_id !== S.user.id);
   const open = !mineC.length;
   $app.innerHTML = head() + `<div class="wrap"><h2>${esc(theClub(true))} garage</h2>
@@ -1716,13 +1770,13 @@ async function garageView(){
       ${c.photo_path ? `<img class="carpic" style="margin-bottom:8px" data-pic="${esc(c.photo_path)}" alt="${esc(carName(c))}">` : `<div class="carph" style="margin-bottom:8px;font-size:13px">No photo yet</div>`}
       <div style="font-weight:800;line-height:1.25">${esc(carName(c))}${c.team_club_id === S.club.id ? ' <span class="pill">Team car</span>' : ''}</div>
       <div class="mute" style="font-size:13px">${esc([c.nickname ? `${c.make} ${c.model}` : null, c.variant, c.model_year].filter(Boolean).join(' · '))}</div>
-      <div style="font-size:14px;margin-top:4px">${esc(c.owner?.display_name || '')}</div>${crewChips(c)}</div>`).join('')}</div>`
+      <div style="font-size:14px;margin-top:4px">${esc(c.owner?.display_name || '')}</div>${crewChips(c)}${specFormHtml(c)}</div>`).join('')}</div>`
       : '<p class="mute">As the crew joins, their cars show up here.</p>'}
     ${(() => { if (!S.me?.is_owner) return '';   /* the platform owner sees which cars still need factory figures in specs.js */
       const miss = [...mineC, ...teamC, ...crew].filter(c => !specFor(c)?.factory);
       return miss.length ? `<div class="card" style="border-left:3px solid var(--red2)"><b>No factory figures yet</b> <span class="mute" style="font-size:13px">(only you see this)</span>
         <div class="mute" style="font-size:14px;margin-top:4px">${miss.map(c => esc(`${c.make} ${c.model}${c.variant ? ' ' + c.variant : ''}${c.model_year ? ' ' + c.model_year : ''}`) + (c.owner?.display_name ? ` (${esc(c.owner.display_name)})` : '')).join('<br>')}</div>
-        <div class="mute" style="font-size:13px;margin-top:6px">Ask Claude to add them to the figures list.</div></div>` : ''; })()}</div>`;
+        <div class="mute" style="font-size:13px;margin-top:6px">They are looked up automatically when a garage opens; an admin can also add them on each car.</div></div>` : ''; })()}</div>`;
   bindSignout();
   const addc = document.getElementById('addc'); if (addc) addc.onclick = () => { document.getElementById('cf').classList.remove('hidden'); addc.classList.add('hidden'); document.getElementById('mks').focus(); };
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
@@ -1733,7 +1787,7 @@ async function garageView(){
     const f = inp.files[0]; if (!f) return; const pe = document.getElementById('pe-' + inp.dataset.car); pe.textContent = 'Uploading photo…';
     const msg = await saveCarPhoto(inp.dataset.car, f, inp.dataset.old); if (msg) return pe.textContent = msg; garageView();
   });
-  showPics(); bindTrumps();
+  showPics(); bindTrumps(); bindSpecForms([...S.cars, ...crew]); lookupMissing([...S.cars, ...crew]);
   document.querySelectorAll('[data-team]').forEach(b => b.onclick = async () => { const c = mineC.find(x => x.id === b.dataset.team); b.disabled = true;
     await sb.from('cars').update({ team_club_id: c.team_club_id === S.club.id ? null : S.club.id }).eq('id', c.id); garageView(); });
   const $mks = document.getElementById('mks'), $mk = document.getElementById('mk'), $md = document.getElementById('md'), $vr = document.getElementById('vr');
