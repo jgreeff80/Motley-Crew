@@ -1,0 +1,23 @@
+{
+  "name": "The Archive Drivers Club",
+  "short_name": "The Archive",
+  "id": "./?club=archive-drivers",
+  "start_url": "./?club=archive-drivers",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050505",
+  "theme_color": "#0b0b0b",
+  "icons": [
+    {
+      "src": "clubs/archive-drivers-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "clubs/archive-drivers-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

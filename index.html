@@ -13,7 +13,7 @@
 <title>Motley Crew Car Club</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Rye&family=Michroma&family=Russo+One&family=IBM+Plex+Mono&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Michroma&family=Russo+One&family=Archivo+Black&family=IBM+Plex+Mono&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: the club's own patch: loud, black, red, white; a garage noticeboard, not a dashboard
    IDEA: a timing sheet pinned up in the clubhouse
@@ -222,7 +222,7 @@ async function loadClub(){
   document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', data.short_name);
   const icon = data.logo === 'logo.jpg' ? 'apple-touch-icon.png' : data.logo.replace(/\.png$/, '-icon.png');
   document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"]').forEach(l => l.setAttribute('href', icon));
-  if (['motley-crew', 'sa-cayenne', 'chads-breakfast', 'team-wlf'].includes(data.slug)) document.querySelector('link[rel="manifest"]')?.setAttribute('href', 'manifest-' + data.slug + '.webmanifest');
+  if (['motley-crew', 'sa-cayenne', 'chads-breakfast', 'team-wlf', 'archive-drivers'].includes(data.slug)) document.querySelector('link[rel="manifest"]')?.setAttribute('href', 'manifest-' + data.slug + '.webmanifest');
   return true;
 }
 
