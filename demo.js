@@ -113,11 +113,11 @@ window.MCDemo = (() => {
      ['"make":"Toyota","model":"GR Supra","variant":"A90 3.0","model_year":2021', '"make":"Porsche","model":"Cayenne Turbo S E-Hybrid","variant":"9YA","model_year":2021'],
      ['"make":"Audi","model":"R8","variant":"Gen 2","model_year":2019', '"make":"Porsche","model":"Cayenne Coupé","variant":"9YB","model_year":2020'],
      ['"model":"911 GT3","variant":"991.2","model_year":2018', '"model":"Cayenne Turbo","variant":"958.1","model_year":2012'],
-     ['"model":"911 Carrera S","variant":"997.2","model_year":2011', '"model":"Cayenne GTS","variant":"958.2","model_year":2016'],
+     ['"model":"911 Carrera S","variant":"997.2","model_year":2011', '"model":"Cayenne S Diesel","variant":"958.1","model_year":2013'],
      ['"make":"BMW","model":"M4"', '"make":"Porsche","model":"Cayenne S"'], ['"make":"Ford","model":"Mustang GT"', '"make":"Porsche","model":"Cayenne Diesel"'],
      ['"make":"Toyota","model":"GR Supra"', '"make":"Porsche","model":"Cayenne Turbo S E-Hybrid"'],
      ['BMW M4', 'Cayenne S'], ['Mustang GT', 'Cayenne Diesel'], ['GR Supra', 'Cayenne Turbo S E-Hybrid'], ['Audi R8', 'Cayenne Coupé'],
-     ['911 GT3', 'Cayenne Turbo'], ['911 Carrera S', 'Cayenne GTS'], ['"model":"Cayenne","variant":"958.1 S Diesel"', '"model":"Cayenne S Diesel","variant":"958.1"']
+     ['911 GT3', 'Cayenne Turbo'], ['911 Carrera S', 'Cayenne S Diesel'], ['"model":"Cayenne","variant":"958.1 S Diesel"', '"model":"Cayenne GTS","variant":"958.2"'], ['Low (Porsche Cayenne)', 'Low (Porsche Cayenne GTS)']
     ].forEach(([a, b]) => { j = j.split(a).join(b); });
     Object.assign(data, JSON.parse(j));
   }
@@ -198,17 +198,31 @@ window.MCDemo = (() => {
     data.suggestion = { name: 'Olifantsnek Pass', region: 'Hartbeespoort (R24)', from_place: 'Hartbeespoort', to_place: 'Rustenburg', length_m: 1800, notes: 'Short, but a good climb past the dam wall.' };
 
     /* the Joburg drives in the library first */
-    data.routes = [
+    data.routes = data.routes.filter(r => r.id !== 'r5');
+    data.drives.sort((x, y) => x.starts_at.localeCompare(y.starts_at));
+  }
+  if (CLUB.slug !== 'sa-cayenne') data.routes = data.routes.filter(r => r.id !== 'r5');
+  const JHB = [
       { id: 'rg1', club_id: null, name: 'Cradle of Humankind breakfast run', region: 'Gauteng · Cradle of Humankind', area: 'Gauteng', time_text: 'Morning', summary: 'Out of Fourways on the R563 through the Cradle, past Sterkfontein Caves to breakfast at Maropeng.',
         stops: [{ name: 'Fourways', note: 'Meet', lat: -26.0185, lng: 28.006 }, { name: 'Lanseria', lat: -25.938, lng: 27.926 }, { name: 'Sterkfontein Caves', lat: -26.016, lng: 27.734 }, { name: 'Maropeng', note: 'Breakfast', lat: -25.968, lng: 27.663 }],
         route_url: 'https://www.google.com/maps/dir/Fourways/Sterkfontein+Caves/Maropeng', tips: 'Go early on a Sunday: the R563 fills with cyclists by mid-morning.', segment_ids: [] },
       { id: 'rg2', club_id: null, name: 'Black Horse, Magaliesburg, over Hekpoort Pass', region: 'Gauteng · Magaliesberg', area: 'Gauteng', time_text: 'Half a day', summary: 'Through the Cradle and over Hekpoort Pass, then the R560 to lunch at Black Horse in Magaliesburg.',
         stops: [{ name: 'Fourways', note: 'Meet', lat: -26.0185, lng: 28.006 }, { name: 'Maropeng', lat: -25.968, lng: 27.663 }, { name: 'Hekpoort Pass', note: 'Timed, Krugersdorp → Hekpoort', lat: -25.947, lng: 27.668, via: [-25.8876, 27.611] }, { name: 'Black Horse, Magaliesburg', note: 'Lunch', lat: -25.9533, lng: 27.5372 }],
-        route_url: 'https://www.google.com/maps/dir/Fourways/Maropeng/Hekpoort/Black+Horse+Magaliesburg', tips: 'Black Horse is open Friday to Sunday.', segment_ids: ['sh1'] }]
-      .concat(data.routes.filter(r => r.id !== 'r5'));
-    data.drives.sort((x, y) => x.starts_at.localeCompare(y.starts_at));
+        route_url: 'https://www.google.com/maps/dir/Fourways/Maropeng/Hekpoort/Black+Horse+Magaliesburg', tips: 'Black Horse is open Friday to Sunday.', segment_ids: ['sh1'] }];
+  data.routes = CLUB.slug === 'team-wlf' ? JHB.concat(data.routes) : data.routes.concat(JHB);
+  if (CLUB.slug === 'sa-cayenne') {   /* the Cayenne club's gravel and 4x4 drives, and the GTS's runs */
+    data.routes = [
+      { id: 'r6', club_id: CLUB.id, name: 'Sani Pass to the roof of Africa', region: 'KwaZulu-Natal · Southern Drakensberg', area: 'KwaZulu-Natal', route_type: '4x4', time_text: 'Weekend trip',
+        summary: 'The famous gravel and rock climb from KwaZulu-Natal up into Lesotho: about 9 km between the two border posts, with tight switchbacks below the summit at 2,876 m.',
+        trail: { grade: 4, surface: ['gravel', 'rock'], permit: 'Passport for everyone; car papers and insurance may be asked for', water: 'Small stream crossings', signal: 'patchy' },
+        stops: [{ name: 'Underberg', note: 'Fuel and meet', lat: -29.7911, lng: 29.4975 }, { name: 'Himeville', lat: -29.7444, lng: 29.5223 }, { name: 'South African border post', note: 'Passports out', lat: -29.6566, lng: 29.4583 }, { name: 'Sani Top, Lesotho border', note: 'Lodge at the top', lat: -29.588, lng: 29.288 }],
+        route_url: 'https://www.google.com/maps/dir/Underberg/Himeville/Sani+Pass+Border+Post/Sani+Mountain+Lodge', tips: 'South African officials only let 4x4s up; a Cayenne has no low range, so go in the dry.', segment_ids: [], sort: 5 },
+      { id: 'r7', club_id: CLUB.id, name: 'Swartberg Pass: Oudtshoorn to Prince Albert', region: 'Western Cape · Klein Karoo', area: 'Western Cape', route_type: 'gravel', time_text: 'Full day',
+        summary: 'Thomas Bain’s 1888 gravel pass over the Swartberg, with hairpins held up by dry-stone walls.', trail: { grade: 1, surface: ['gravel'], stock_ok: true, tyres: 'Normal pressures', permit: 'None' },
+        stops: [{ name: 'Oudtshoorn', note: 'Meet and fuel', lat: -33.5926, lng: 22.2006 }, { name: 'Swartberg Pass summit', lat: -33.3487, lng: 22.0577 }, { name: 'Prince Albert', note: 'Lunch', lat: -33.2238, lng: 22.0305 }],
+        route_url: 'https://www.google.com/maps/dir/Oudtshoorn/Swartberg+Pass/Prince+Albert', segment_ids: [], sort: 6 }].concat(data.routes);
+    data.perfRuns = [{ kind: '0-100', ms: 5620, car_id: 'car-1', recorded_at: days(-3) }, { kind: '0-100', ms: 5840, car_id: 'car-1', recorded_at: days(-17) }, { kind: '80-120', ms: 4280, car_id: 'car-1', recorded_at: days(-3) }];
   }
-  if (CLUB.slug !== 'sa-cayenne') data.routes = data.routes.filter(r => r.id !== 'r5');
   /* your 911's runs (every demo where the sample car is the 911): the latest launch beats Porsche's 4.7 s */
   if ((data.cars || []).some(c => c.id === 'car-1' && /911 Carrera S/.test(c.model)))
     data.perfRuns = [{ kind: '0-100', ms: 4620, car_id: 'car-1', recorded_at: days(-3) }, { kind: '0-100', ms: 4910, car_id: 'car-1', recorded_at: days(-17) },

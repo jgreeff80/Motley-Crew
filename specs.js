@@ -4,6 +4,9 @@
    z100 = 0-100 km/h s, z200 = 0-200 km/h s, i80 = 80-120 km/h s (in gear). Leave a figure out when no trustworthy source gives it.
    An owner can record power, torque, weight and top speed for a modified car (cars.spec); times always compare with the factory figures. */
 const SPECS = [
+  { m: /porsche.*cayenne gts.*(958\.2|2015|2016|2017|2018)/, name: 'Cayenne GTS (958.2)',
+    ps: 440, nm: 600, top: 262, z100: 5.2, note: '5.1 s with Sport Chrono',
+    src: 'Porsche Newsroom; stuttcars.com', url: 'https://stuttcars.com/porsche-cayenne-gts-2015-2018/' },
   { m: /volvo.*xc60.*d5.*polestar.*(2021|2022|2023|2024)/, name: 'XC60 D5 AWD Polestar (2nd gen)',
     ps: 240, nm: 500, top: 180, z100: 7.1, note: 'with Polestar optimisation (standard D5: 173 kW, 480 Nm); Volvos from 2021 are limited to 180 km/h',
     src: 'Volvo Cars UK press release; encycarpedia', url: 'https://www.volvocars.com/uk/media/press-releases/42D0DC75840EE653/' },
